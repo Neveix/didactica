@@ -7,7 +7,12 @@ authors = [
     { name = "Neveix", email = "i@neveix.ru" }
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "fastapi>=0.162.2",
+    "httpx>=0.28.1",
+    "pydantic-settings>=2.16.2",
+    "uvicorn>=0.54.0",
+]
 
 [project.scripts]
 didactica = "didactica:main"
@@ -26,3 +31,6 @@ dev = [
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+
+[tool.uv]
+package = true
