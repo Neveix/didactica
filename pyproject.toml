@@ -1,0 +1,28 @@
+[project]
+name = "didactica"
+version = "0.1.0"
+description = ""
+readme = "README.md"
+authors = [
+    { name = "Neveix", email = "i@neveix.ru" }
+]
+requires-python = ">=3.14"
+dependencies = []
+
+[project.scripts]
+didactica = "didactica:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.4.1.post1",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
