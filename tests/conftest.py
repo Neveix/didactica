@@ -1,18 +1,63 @@
+import asyncpg
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import NullPool
+from sqlalchemy.ext.asyncio.engine import create_async_engine
 
-from didactica.db import engine
+from didactica.config import settings
 from didactica.main import app
 from didactica.models import Base
+
+test_engine = create_async_engine(
+    settings.database_test_url,
+    poolclass=NullPool,
+)
+
+
+async def _create_test_db():
+    conn = await asyncpg.connect(settings.database_admin_url)
+    try:
+        await conn.execute(f'CREATE DATABASE "{settings.database_test_name}"')
+    except asyncpg.exceptions.DuplicateDatabaseError:
+        pass
+    finally:
+        await conn.close()
+
+
+async def _drop_test_db():
+    conn = await asyncpg.connect(settings.database_test_url)
+    try:
+        await conn.execute(f"""
+            SELECT pg_terminate_backend(pg_stat_activity.pid)
+            FROM pg_stat_activity
+            WHERE pg_stat_activity.datname = '{settings.database_test_name}'
+              AND pid <> pg_backend_pid()
+        """)
+        await conn.execute(
+            f'DROP DATABASE IF EXISTS "{settings.database_test_name}"'
+        )
+    finally:
+        await conn.close()
+
+
+async def _setup_tables():
+    async with test_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+
+async def _drop_tables():
+    async with test_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
 
 
 @pytest.fixture(scope="session", autouse=True)
 async def setup_database():
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    await _create_test_db()
+    await _setup_tables()
     yield
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
+    await _drop_tables()
+    await test_engine.dispose()
+    await _drop_test_db()
 
 
 @pytest.fixture
@@ -27,6 +72,6 @@ async def async_client():
 @pytest.fixture(autouse=True)
 async def clean_tables():
     yield
-    async with engine.begin() as conn:
+    async with test_engine.begin() as conn:
         for table in reversed(Base.metadata.sorted_tables):
             await conn.execute(table.delete())
