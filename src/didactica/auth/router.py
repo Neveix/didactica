@@ -1,12 +1,15 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from didactica.auth.errors import auth_error, invalid_token_error
 from didactica.auth.security import (
     create_access_token,
+    decode_access_token,
     hash_password,
     verify_password,
 )
@@ -24,6 +27,28 @@ from .schemas import (
 router = APIRouter(prefix="/api")
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
+
+security = HTTPBearer(auto_error=False)
+
+
+async def get_current_student(
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(security)
+    ],
+    db: DbSession,
+) -> Student:
+    if credentials is None:
+        raise invalid_token_error()
+
+    payload = decode_access_token(credentials.credentials)
+    if payload is None:
+        raise invalid_token_error()
+
+    student = await db.get(Student, UUID(payload.id))
+    if student is None:
+        raise invalid_token_error()
+
+    return student
 
 
 @router.post(
@@ -46,7 +71,7 @@ async def signup_student(
     await db.refresh(student)
 
     return StudentSignupResponse(
-        id=str(student.id),
+        id=student.id,
         login=student.login,
     )
 
@@ -77,5 +102,9 @@ async def signin_student(
 @router.get("/me", status_code=200, response_model=StudentCheckTokenResponse)
 async def check_token_student(
     db: DbSession,
+    student: Annotated[Student, Depends(get_current_student)],
 ) -> StudentCheckTokenResponse:
-    raise invalid_token_error()
+    return StudentCheckTokenResponse(
+        id=student.id,
+        login=student.login,
+    )

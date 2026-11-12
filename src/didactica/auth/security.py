@@ -28,11 +28,18 @@ class AccessToken(BaseModel):
 JWT_ALGORITHM = "HS256"
 
 
-def create_access_token(id: UUID, login: str) -> str:
+def create_access_token(
+    id: UUID,
+    login: str,
+    *,
+    exp: datetime | None = None,
+) -> str:
+    if exp is None:
+        exp = datetime.now(UTC) + timedelta(hours=1)
     payload = AccessToken(
         id=str(id),
         login=login,
-        exp=datetime.now(UTC) + timedelta(hours=1),
+        exp=exp,
         iat=datetime.now(UTC),
     )
 

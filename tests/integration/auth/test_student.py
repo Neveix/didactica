@@ -1,10 +1,14 @@
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import uuid4
 
 from httpx import AsyncClient
 from sqlalchemy import select
 
 from didactica.auth.errors import ErrorCode
 from didactica.auth.router import DbSession
+from didactica.auth.schemas import StudentSignupResponse
+from didactica.auth.security import create_access_token
 from didactica.models import Student
 from tests.conftest import get_error_code
 
@@ -175,3 +179,87 @@ async def test_check_token_returns_200_with_valid_token(
     body = resp.json()
     assert body["login"] == login
     assert "id" in body
+
+
+async def test_check_token_returns_401_with_expired_token(
+    async_client: AsyncClient,
+):
+    # Arrange
+    login = "user123"
+    password = "password123"
+    signup_resp = await async_client.post(
+        URL_SIGNUP_STUDENT, json={"login": login, "password": password}
+    )
+    assert signup_resp.status_code == 201
+    signup_resp_model = StudentSignupResponse.model_validate(
+        signup_resp.json()
+    )
+
+    signin_resp = await async_client.post(
+        URL_SIGNIN_STUDENT, json={"login": login, "password": password}
+    )
+    assert signin_resp.status_code == 200
+    token = create_access_token(
+        id=signup_resp_model.id,
+        login=signup_resp_model.login,
+        exp=datetime.now(UTC) - timedelta(hours=1),
+    )
+    # Act
+    resp = await async_client.get(
+        URL_CHECK_TOKEN, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    # Assert
+    assert resp.status_code == 401
+
+
+async def test_check_token_returns_401_with_malformed_token(
+    async_client: AsyncClient,
+):
+    # Arrange
+    login = "user123"
+    password = "password123"
+    signup_resp = await async_client.post(
+        URL_SIGNUP_STUDENT, json={"login": login, "password": password}
+    )
+    assert signup_resp.status_code == 201
+    signup_resp_model = StudentSignupResponse.model_validate(
+        signup_resp.json()
+    )
+
+    signin_resp = await async_client.post(
+        URL_SIGNIN_STUDENT, json={"login": login, "password": password}
+    )
+    assert signin_resp.status_code == 200
+    token = create_access_token(
+        id=signup_resp_model.id,
+        login=signup_resp_model.login,
+    )
+    token_charlist = list(token)
+    token_charlist[-2] = chr(ord(token_charlist[-2]) + 1)
+    token = "".join(token_charlist)
+
+    # Act
+    resp = await async_client.get(
+        URL_CHECK_TOKEN, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    # Assert
+    assert resp.status_code == 401
+
+
+async def test_check_token_returns_401_with_unknown_id(
+    async_client: AsyncClient,
+):
+    # Arrange
+    token = create_access_token(
+        id=uuid4(),
+        login="user123",
+    )
+    # Act
+    resp = await async_client.get(
+        URL_CHECK_TOKEN, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    # Assert
+    assert resp.status_code == 401

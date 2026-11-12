@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from pydantic import BaseModel, Field
 
 
@@ -6,16 +8,12 @@ class SignRequestFieldsBase(BaseModel):
     password: str = Field(min_length=6)
 
 
-class SignResponseFieldsBase(BaseModel):
-    pass
-
-
 class StudentSignupRequest(SignRequestFieldsBase):
     pass
 
 
-class StudentSignupResponse(SignResponseFieldsBase):
-    id: str
+class StudentSignupResponse(BaseModel):
+    id: UUID
     login: str
 
 
@@ -23,10 +21,11 @@ class StudentSigninRequest(SignRequestFieldsBase):
     pass
 
 
-class StudentSigninResponse(SignResponseFieldsBase):
+class StudentSigninResponse(BaseModel):
     access_token: str
     token_type: str
 
 
-class StudentCheckTokenResponse(SignResponseFieldsBase):
-    pass
+class StudentCheckTokenResponse(BaseModel):
+    id: UUID
+    login: str
