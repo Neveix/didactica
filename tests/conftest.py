@@ -2,9 +2,14 @@ import asyncpg
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import NullPool
-from sqlalchemy.ext.asyncio.engine import create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from didactica.config import settings
+from didactica.db import get_db
 from didactica.main import app
 from didactica.models import Base
 
@@ -12,6 +17,18 @@ test_engine = create_async_engine(
     settings.database_test_url,
     poolclass=NullPool,
 )
+
+TestSessionLocal = async_sessionmaker(
+    test_engine, expire_on_commit=False, class_=AsyncSession
+)
+
+
+async def override_get_db():
+    async with TestSessionLocal() as session:
+        yield session
+
+
+app.dependency_overrides[get_db] = override_get_db
 
 
 async def _create_test_db():
@@ -25,7 +42,7 @@ async def _create_test_db():
 
 
 async def _drop_test_db():
-    conn = await asyncpg.connect(settings.database_test_url)
+    conn = await asyncpg.connect(settings.database_admin_url)
     try:
         await conn.execute(f"""
             SELECT pg_terminate_backend(pg_stat_activity.pid)
