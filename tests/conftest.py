@@ -1,6 +1,8 @@
+from collections.abc import AsyncGenerator
+
 import asyncpg
 import pytest
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import NullPool
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -78,6 +80,12 @@ async def setup_database():
 
 
 @pytest.fixture
+async def db_session():
+    async with TestSessionLocal() as session:
+        yield session
+
+
+@pytest.fixture
 async def async_client():
     transport = ASGITransport(app=app)
     async with AsyncClient(
@@ -92,3 +100,7 @@ async def clean_tables():
     async with test_engine.begin() as conn:
         for table in reversed(Base.metadata.sorted_tables):
             await conn.execute(table.delete())
+
+
+def get_error_code(resp: Response) -> str:
+    return resp.json()["detail"]["code"]
