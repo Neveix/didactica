@@ -4,8 +4,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from didactica.auth.errors import auth_error
-from didactica.auth.security import hash_password, verify_password
+from didactica.auth.errors import auth_error, invalid_token_error
+from didactica.auth.security import (
+    create_access_token,
+    hash_password,
+    verify_password,
+)
 from didactica.db import get_db
 from didactica.models import Student
 
@@ -41,7 +45,10 @@ async def signup_student(
     await db.commit()
     await db.refresh(student)
 
-    return StudentSignupResponse(id=student.id, login=student.login)
+    return StudentSignupResponse(
+        id=str(student.id),
+        login=student.login,
+    )
 
 
 @router.post(
@@ -58,14 +65,17 @@ async def signin_student(
     if not verify_password(r.password, student.password_hash):
         raise auth_error()
 
-    return StudentSigninResponse(id=student.id, login=student.login)
+    return StudentSigninResponse(
+        access_token=create_access_token(
+            id=student.id,
+            login=student.login,
+        ),
+        token_type="bearer",
+    )
 
 
-@router.post(
-    "/api/me", status_code=200, response_model=StudentCheckTokenResponse
-)
+@router.get("/me", status_code=200, response_model=StudentCheckTokenResponse)
 async def check_token_student(
-    r: StudentSigninRequest,
     db: DbSession,
 ) -> StudentCheckTokenResponse:
-    pass
+    raise invalid_token_error()

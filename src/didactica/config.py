@@ -1,4 +1,5 @@
-from pydantic_settings import BaseSettings
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -10,7 +11,10 @@ class Settings(BaseSettings):
     database_test_name: str = "didactica_test"
     debug: bool = False
 
-    model_config = {"env_prefix": "DIDACTICA_"}
+    model_config = SettingsConfigDict(env_prefix="didactica_", env_file=".env")
+    jwt_secret_key: str = Field(
+        min_length=32, default="", validate_default=True
+    )
 
 
 settings = Settings()

@@ -96,8 +96,7 @@ async def test_signin_returns_200_with_valid_data(
     # Assert
     assert resp.status_code == 200
     body: dict[str, Any] = resp.json()
-    assert "id" in body
-    assert body["login"] == login
+    assert "access_token" in body
     assert "password" not in body
 
 
@@ -142,8 +141,37 @@ async def test_check_token_returns_401_without_headers(
     # Arrange
 
     # Act
-    resp = await async_client.post(URL_CHECK_TOKEN)
+    resp = await async_client.get(URL_CHECK_TOKEN)
 
     # Assert
     assert resp.status_code == 401
-    assert get_error_code(resp) == ErrorCode.INVALID_CREDENTIALS
+    assert get_error_code(resp) == ErrorCode.INVALID_TOKEN
+
+
+async def test_check_token_returns_200_with_valid_token(
+    async_client: AsyncClient,
+):
+    # Arrange
+    login = "user123"
+    password = "password123"
+    signup_resp = await async_client.post(
+        URL_SIGNUP_STUDENT, json={"login": login, "password": password}
+    )
+    assert signup_resp.status_code == 201
+
+    signin_resp = await async_client.post(
+        URL_SIGNIN_STUDENT, json={"login": login, "password": password}
+    )
+    assert signin_resp.status_code == 200
+    token = signin_resp.json()["access_token"]
+
+    # Act
+    resp = await async_client.get(
+        URL_CHECK_TOKEN, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    # Assert
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["login"] == login
+    assert "id" in body

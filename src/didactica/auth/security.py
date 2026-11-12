@@ -1,4 +1,11 @@
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+import jwt
 from passlib.context import CryptContext
+from pydantic import BaseModel
+
+from ..config import settings
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -9,3 +16,44 @@ def hash_password(password: str) -> str:
 
 def verify_password(password: str, password_hash: str) -> bool:
     return pwd_context.verify(password, password_hash)
+
+
+class AccessToken(BaseModel):
+    id: str
+    login: str
+    exp: datetime
+    iat: datetime
+
+
+JWT_ALGORITHM = "HS256"
+
+
+def create_access_token(id: UUID, login: str) -> str:
+    payload = AccessToken(
+        id=str(id),
+        login=login,
+        exp=datetime.now(UTC) + timedelta(hours=1),
+        iat=datetime.now(UTC),
+    )
+
+    return jwt.encode(
+        payload.model_dump(),
+        settings.jwt_secret_key,
+        algorithm=JWT_ALGORITHM,
+    )
+
+
+def decode_access_token(token: str) -> AccessToken | None:
+    try:
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            algorithms=[JWT_ALGORITHM],
+        )
+        return AccessToken.model_validate(payload)
+
+    except jwt.ExpiredSignatureError:
+        return None
+
+    except jwt.InvalidTokenError:
+        return None

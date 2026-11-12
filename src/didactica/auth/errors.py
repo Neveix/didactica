@@ -5,6 +5,7 @@ from fastapi import HTTPException
 
 class ErrorCode(StrEnum):
     INVALID_CREDENTIALS = "ERR_INVALID_CREDENTIALS"
+    INVALID_TOKEN = "ERR_INVALID_TOKEN"
 
 
 def auth_error() -> HTTPException:
@@ -13,5 +14,15 @@ def auth_error() -> HTTPException:
         detail={
             "code": ErrorCode.INVALID_CREDENTIALS,
             "message": "Invalid credentials",
+        },
+    )
+
+
+def invalid_token_error() -> HTTPException:
+    return HTTPException(
+        status_code=401,
+        detail={
+            "code": ErrorCode.INVALID_TOKEN,
+            "message": "Invalid token",
         },
     )
