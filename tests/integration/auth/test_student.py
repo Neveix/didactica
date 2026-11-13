@@ -101,6 +101,7 @@ async def test_signin_returns_200_with_valid_data(
     assert resp.status_code == 200
     body: dict[str, Any] = resp.json()
     assert "access_token" in body
+    assert "refresh_token" in body
     assert "password" not in body
 
 

@@ -1,5 +1,6 @@
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -9,12 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from didactica.auth.errors import auth_error, invalid_token_error
 from didactica.auth.security import (
     create_access_token,
+    create_refresh_token,
     decode_access_token,
     hash_password,
     verify_password,
 )
 from didactica.db import get_db
-from didactica.models import Student
+from didactica.models import RefreshTokenDB, Student
 
 from .schemas import (
     StudentCheckTokenResponse,
@@ -76,6 +78,30 @@ async def signup_student(
     )
 
 
+async def issue_refresh_token(db: DbSession, student: Student) -> str:
+    jti = uuid4()
+    now = datetime.now(UTC)
+    expires_at = now + timedelta(days=7)
+
+    db.add(
+        RefreshTokenDB(
+            jti=jti,
+            student_id=student.id,
+            expires_at=expires_at,
+            created_at=now,
+        )
+    )
+    await db.commit()
+
+    return create_refresh_token(
+        id=student.id,
+        login=student.login,
+        jti=jti,
+        exp=expires_at,
+        iat=now,
+    )
+
+
 @router.post(
     "/signin/student", status_code=200, response_model=StudentSigninResponse
 )
@@ -92,6 +118,11 @@ async def signin_student(
 
     return StudentSigninResponse(
         access_token=create_access_token(
+            id=student.id,
+            login=student.login,
+        ),
+        refresh_token=await create_refresh_token(
+            db=db,
             id=student.id,
             login=student.login,
         ),

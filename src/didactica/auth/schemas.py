@@ -23,6 +23,7 @@ class StudentSigninRequest(SignRequestFieldsBase):
 
 class StudentSigninResponse(BaseModel):
     access_token: str
+    refresh_token: str
     token_type: str
 
 
