@@ -1,5 +1,5 @@
-from .config import settings
+from .main import run_server
 
 
 def main() -> None:
-    print("Hello from didactica!")
+    run_server()
