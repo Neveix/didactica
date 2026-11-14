@@ -293,3 +293,37 @@ async def test_refresh_returns_200_with_valid_token(
     assert "access_token" in body
     assert "refresh_token" in body
     assert body["refresh_token"] != refresh_token  # tests rotation
+
+
+async def test_refresh_returns_401_with_reused_token(
+    async_client: AsyncClient,
+):
+    # Arrange
+    login = "user123"
+    password = "password123"
+    payload = {"login": login, "password": password}
+    await async_client.post(URL_SIGNUP_STUDENT, json=payload)
+    signin_resp = await async_client.post(URL_SIGNIN_STUDENT, json=payload)
+    refresh1 = signin_resp.json()["refresh_token"]
+
+    # Act 1
+    resp1 = await async_client.post(
+        URL_REFRESH_TOKEN, json={"refresh_token": refresh1}
+    )
+    assert resp1.status_code == 200
+    refresh2 = resp1.json()["refresh_token"]
+    assert refresh2 != refresh1
+
+    # Act 2: reuse detection
+    resp2 = await async_client.post(
+        URL_REFRESH_TOKEN, json={"refresh_token": refresh1}
+    )
+    assert resp2.status_code == 401
+    assert get_error_code(resp2) == ErrorCode.INVALID_TOKEN
+
+    # Act 3
+    resp3 = await async_client.post(
+        URL_REFRESH_TOKEN, json={"refresh_token": refresh2}
+    )
+    assert resp3.status_code == 401
+    assert get_error_code(resp3) == ErrorCode.INVALID_TOKEN
