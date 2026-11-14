@@ -15,6 +15,7 @@ from tests.conftest import get_error_code
 URL_SIGNUP_STUDENT = "/api/signup/student"
 URL_SIGNIN_STUDENT = "/api/signin/student"
 URL_CHECK_TOKEN = "/api/me"
+URL_REFRESH_TOKEN = "/api/refresh"
 
 
 async def test_signup_returns_201_with_valid_data(
@@ -212,6 +213,7 @@ async def test_check_token_returns_401_with_expired_token(
 
     # Assert
     assert resp.status_code == 401
+    assert get_error_code(resp) == ErrorCode.INVALID_TOKEN
 
 
 async def test_check_token_returns_401_with_malformed_token(
@@ -247,6 +249,7 @@ async def test_check_token_returns_401_with_malformed_token(
 
     # Assert
     assert resp.status_code == 401
+    assert get_error_code(resp) == ErrorCode.INVALID_TOKEN
 
 
 async def test_check_token_returns_401_with_unknown_id(
@@ -264,3 +267,29 @@ async def test_check_token_returns_401_with_unknown_id(
 
     # Assert
     assert resp.status_code == 401
+    assert get_error_code(resp) == ErrorCode.INVALID_TOKEN
+
+
+async def test_refresh_returns_200_with_valid_token(
+    async_client: AsyncClient,
+):
+    # Arrange
+    login = "user123"
+    password = "password123"
+    payload = {"login": login, "password": password}
+    await async_client.post(URL_SIGNUP_STUDENT, json=payload)
+    signin_resp = await async_client.post(URL_SIGNIN_STUDENT, json=payload)
+    assert signin_resp.status_code == 200
+    refresh_token = signin_resp.json()["refresh_token"]
+
+    # Act
+    resp = await async_client.post(
+        URL_REFRESH_TOKEN, json={"refresh_token": refresh_token}
+    )
+
+    # Assert
+    assert resp.status_code == 200
+    body = resp.json()
+    assert "access_token" in body
+    assert "refresh_token" in body
+    assert body["refresh_token"] != refresh_token  # tests rotation

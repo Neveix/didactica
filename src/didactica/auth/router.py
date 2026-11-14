@@ -121,10 +121,9 @@ async def signin_student(
             id=student.id,
             login=student.login,
         ),
-        refresh_token=await create_refresh_token(
+        refresh_token=await issue_refresh_token(
             db=db,
-            id=student.id,
-            login=student.login,
+            student=student,
         ),
         token_type="bearer",
     )

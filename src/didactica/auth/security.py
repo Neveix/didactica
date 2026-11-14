@@ -1,13 +1,9 @@
 from datetime import UTC, datetime, timedelta
-from typing import Literal
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import jwt
 from passlib.context import CryptContext
 from pydantic import BaseModel
-
-from didactica.auth.router import DbSession
-from didactica.models import RefreshTokenDB
 
 from ..config import settings
 
@@ -27,15 +23,16 @@ class AccessToken(BaseModel):
     login: str
     exp: datetime
     iat: datetime
-    scope: Literal["access"] = "access"
+    scope: str = "access"
 
 
 class RefreshToken(BaseModel):
     id: str
     login: str
+    jti: str
     exp: datetime
     iat: datetime
-    scope: Literal["refresh"] = "refresh"
+    scope: str = "refresh"
 
 
 JWT_ALGORITHM = "HS256"
@@ -90,6 +87,7 @@ def create_refresh_token(
     payload = RefreshToken(
         id=str(id),
         login=login,
+        jti=str(jti),
         exp=exp,
         iat=iat,
     )
