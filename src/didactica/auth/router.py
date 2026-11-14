@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from didactica.auth.errors import auth_error, invalid_token_error
@@ -12,6 +12,7 @@ from didactica.auth.security import (
     create_access_token,
     create_refresh_token,
     decode_access_token,
+    decode_refresh_token,
     hash_password,
     verify_password,
 )
@@ -19,6 +20,8 @@ from didactica.db import get_db
 from didactica.models import RefreshTokenDB, Student
 
 from .schemas import (
+    RefreshTokenRequest,
+    RefreshTokenResponse,
     StudentCheckTokenResponse,
     StudentSigninRequest,
     StudentSigninResponse,
@@ -79,6 +82,7 @@ async def signup_student(
 
 
 async def issue_refresh_token(db: DbSession, student: Student) -> str:
+    "Needs await db.commit() after use"
     jti = uuid4()
     now = datetime.now(UTC)
     expires_at = now + timedelta(days=7)
@@ -91,7 +95,6 @@ async def issue_refresh_token(db: DbSession, student: Student) -> str:
             created_at=now,
         )
     )
-    await db.commit()
 
     return create_refresh_token(
         id=student.id,
@@ -116,15 +119,18 @@ async def signin_student(
     if not verify_password(r.password, student.password_hash):
         raise auth_error()
 
+    refresh_token = await issue_refresh_token(
+        db=db,
+        student=student,
+    )
+    await db.commit()
+
     return StudentSigninResponse(
         access_token=create_access_token(
             id=student.id,
             login=student.login,
         ),
-        refresh_token=await issue_refresh_token(
-            db=db,
-            student=student,
-        ),
+        refresh_token=refresh_token,
         token_type="bearer",
     )
 
@@ -137,4 +143,50 @@ async def check_token_student(
     return StudentCheckTokenResponse(
         id=student.id,
         login=student.login,
+    )
+
+
+@router.post("/refresh", status_code=200, response_model=RefreshTokenResponse)
+async def refresh_token(
+    r: RefreshTokenRequest,
+    db: DbSession,
+) -> RefreshTokenResponse:
+    decoded = decode_refresh_token(r.refresh_token)
+    if decoded is None:
+        raise invalid_token_error()
+
+    record = await db.scalar(
+        select(RefreshTokenDB).where(RefreshTokenDB.jti == decoded.jti)
+    )
+    if record is None:
+        raise invalid_token_error()
+
+    now = datetime.now(UTC)
+    if record.revoked_at is not None:
+        await db.execute(
+            update(RefreshTokenDB)
+            .where(RefreshTokenDB.student_id == record.student_id)
+            .values(revoked_at=now)
+        )
+        await db.commit()
+        raise invalid_token_error()
+
+    if now >= record.expires_at:
+        raise invalid_token_error()
+
+    student = await db.scalar(
+        select(Student).where(Student.id == record.student_id)
+    )
+    if not student:
+        raise invalid_token_error()
+
+    record.revoked_at = now
+
+    access_token = create_access_token(student.id, student.login)
+    refresh_token = await issue_refresh_token(db, student)
+    await db.commit()
+
+    return RefreshTokenResponse(
+        access_token=access_token,
+        refresh_token=refresh_token,
     )

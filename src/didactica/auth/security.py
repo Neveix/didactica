@@ -1,9 +1,10 @@
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 from uuid import UUID
 
 import jwt
 from passlib.context import CryptContext
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from ..config import settings
 
@@ -23,7 +24,7 @@ class AccessToken(BaseModel):
     login: str
     exp: datetime
     iat: datetime
-    scope: str = "access"
+    scope: Literal["access"] = "access"
 
 
 class RefreshToken(BaseModel):
@@ -32,7 +33,7 @@ class RefreshToken(BaseModel):
     jti: str
     exp: datetime
     iat: datetime
-    scope: str = "refresh"
+    scope: Literal["refresh"] = "refresh"
 
 
 JWT_ALGORITHM = "HS256"
@@ -69,10 +70,20 @@ def decode_access_token(token: str) -> AccessToken | None:
         )
         return AccessToken.model_validate(payload)
 
-    except jwt.ExpiredSignatureError:
+    except jwt.ExpiredSignatureError, jwt.InvalidTokenError, ValidationError:
         return None
 
-    except jwt.InvalidTokenError:
+
+def decode_refresh_token(token: str) -> RefreshToken | None:
+    try:
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            algorithms=[JWT_ALGORITHM],
+        )
+        return RefreshToken.model_validate(payload)
+
+    except jwt.ExpiredSignatureError, jwt.InvalidTokenError, ValidationError:
         return None
 
 
