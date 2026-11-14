@@ -2,13 +2,15 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
+import jwt
 from httpx import AsyncClient
 from sqlalchemy import select
 
 from didactica.auth.errors import ErrorCode
 from didactica.auth.router import DbSession
 from didactica.auth.schemas import StudentSignupResponse
-from didactica.auth.security import create_access_token
+from didactica.auth.security import JWT_ALGORITHM, create_access_token
+from didactica.config import settings
 from didactica.models import Student
 from tests.conftest import get_error_code
 
@@ -327,3 +329,34 @@ async def test_refresh_returns_401_with_reused_token(
     )
     assert resp3.status_code == 401
     assert get_error_code(resp3) == ErrorCode.INVALID_TOKEN
+
+
+async def test_refresh_returns_401_with_wrong_scope(
+    async_client: AsyncClient,
+):
+    # Arrange
+    login = "user123"
+    password = "password123"
+    await async_client.post(
+        URL_SIGNUP_STUDENT, json={"login": login, "password": password}
+    )
+    signin_resp = await async_client.post(
+        URL_SIGNIN_STUDENT, json={"login": login, "password": password}
+    )
+    refresh1 = signin_resp.json()["refresh_token"]
+    payload = jwt.decode(
+        refresh1, settings.jwt_secret_key, algorithms=[JWT_ALGORITHM]
+    )
+    payload["scope"] = "access"
+    tampered = jwt.encode(
+        payload, settings.jwt_secret_key, algorithm=JWT_ALGORITHM
+    )
+
+    # Act
+    resp = await async_client.post(
+        URL_REFRESH_TOKEN, json={"refresh_token": tampered}
+    )
+
+    # Assert
+    assert resp.status_code == 401
+    assert get_error_code(resp) == ErrorCode.INVALID_TOKEN
