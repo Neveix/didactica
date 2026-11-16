@@ -6,6 +6,8 @@ import jwt
 from passlib.context import CryptContext
 from pydantic import BaseModel, ValidationError
 
+from didactica.models import UserRole
+
 from ..config import settings
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -24,6 +26,7 @@ class AccessToken(BaseModel):
     login: str
     exp: datetime
     iat: datetime
+    role: UserRole
     scope: Literal["access"] = "access"
 
 
@@ -33,6 +36,7 @@ class RefreshToken(BaseModel):
     jti: str
     exp: datetime
     iat: datetime
+    role: UserRole
     scope: Literal["refresh"] = "refresh"
 
 
@@ -42,6 +46,7 @@ JWT_ALGORITHM = "HS256"
 def create_access_token(
     id: UUID,
     login: str,
+    role: UserRole,
     *,
     exp: datetime | None = None,
 ) -> str:
@@ -50,6 +55,7 @@ def create_access_token(
     payload = AccessToken(
         id=str(id),
         login=login,
+        role=role,
         exp=exp,
         iat=datetime.now(UTC),
     )
@@ -91,6 +97,7 @@ def create_refresh_token(
     id: UUID,
     login: str,
     jti: UUID,
+    role: UserRole,
     *,
     exp: datetime,
     iat: datetime,
@@ -99,6 +106,7 @@ def create_refresh_token(
         id=str(id),
         login=login,
         jti=str(jti),
+        role=role,
         exp=exp,
         iat=iat,
     )

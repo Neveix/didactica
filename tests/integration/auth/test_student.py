@@ -11,12 +11,19 @@ from didactica.auth.router import DbSession
 from didactica.auth.schemas import StudentSignupResponse
 from didactica.auth.security import JWT_ALGORITHM, create_access_token
 from didactica.config import settings
-from didactica.models import User
+from didactica.models import User, UserRole
 from tests.conftest import get_error_code
 
 URL_SIGNUP = "/api/signup/student"
+URL_SIGNUP_TUTOR = "/api/signup/tutor"
+URL_SIGNUP_STUDENT = URL_SIGNUP
+
 URL_SIGNIN = "/api/signin/student"
+URL_SIGNIN_TUTOR = "/api/signin/tutor"
+URL_SIGNIN_STUDENT = URL_SIGNIN
+
 URL_CHECK_TOKEN = "/api/me"
+
 URL_REFRESH_TOKEN = "/api/refresh"
 
 
@@ -206,6 +213,7 @@ async def test_check_token_returns_401_with_expired_token(
     token = create_access_token(
         id=signup_resp_model.id,
         login=signup_resp_model.login,
+        role=UserRole.STUDENT,
         exp=datetime.now(UTC) - timedelta(hours=1),
     )
     # Act
@@ -239,6 +247,7 @@ async def test_check_token_returns_401_with_malformed_token(
     token = create_access_token(
         id=signup_resp_model.id,
         login=signup_resp_model.login,
+        role=UserRole.STUDENT,
     )
     token_charlist = list(token)
     token_charlist[-2] = chr(ord(token_charlist[-2]) + 1)
@@ -261,6 +270,7 @@ async def test_check_token_returns_401_with_unknown_id(
     token = create_access_token(
         id=uuid4(),
         login="user123",
+        role=UserRole.STUDENT,
     )
     # Act
     resp = await async_client.get(
@@ -360,3 +370,15 @@ async def test_refresh_returns_401_with_wrong_scope(
     # Assert
     assert resp.status_code == 401
     assert get_error_code(resp) == ErrorCode.INVALID_TOKEN
+
+
+async def test_signin_student_returns_401_with_tutor_credentials(async_client):
+    await async_client.post(
+        URL_SIGNUP_TUTOR,
+        json={"login": "user123", "password": "password123"},
+    )
+    resp = await async_client.post(
+        URL_SIGNIN_STUDENT,
+        json={"login": "user123", "password": "password123"},
+    )
+    assert resp.status_code == 401

@@ -38,6 +38,7 @@ class RefreshTokenDB(Base):
     jti: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), unique=True, nullable=False, index=True
     )
+    role: Mapped[UserRole] = mapped_column(String(length=255), nullable=False)
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("user.id", ondelete="CASCADE"),

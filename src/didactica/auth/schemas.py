@@ -2,6 +2,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from didactica.models import UserRole
+
 
 class SignRequestFieldsBase(BaseModel):
     login: str
@@ -46,9 +48,10 @@ class TutorSigninResponse(BaseModel):
     token_type: str
 
 
-class StudentCheckTokenResponse(BaseModel):
+class MeResponse(BaseModel):
     id: UUID
     login: str
+    role: UserRole
 
 
 class RefreshTokenRequest(BaseModel):

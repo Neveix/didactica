@@ -20,9 +20,9 @@ from didactica.db import get_db
 from didactica.models import RefreshTokenDB, User, UserRole
 
 from .schemas import (
+    MeResponse,
     RefreshTokenRequest,
     RefreshTokenResponse,
-    StudentCheckTokenResponse,
     StudentSigninRequest,
     StudentSigninResponse,
     StudentSignupRequest,
@@ -57,6 +57,22 @@ async def get_current_user(
     if user is None:
         raise invalid_token_error()
 
+    return user
+
+
+async def get_current_student(
+    user: Annotated[User, Depends(get_current_user)],
+) -> User:
+    if user.role != UserRole.STUDENT:
+        raise invalid_token_error()
+    return user
+
+
+async def get_current_tutor(
+    user: Annotated[User, Depends(get_current_user)],
+) -> User:
+    if user.role != UserRole.TUTOR:
+        raise invalid_token_error()
     return user
 
 
@@ -115,6 +131,7 @@ async def signup_tutor(
 class UserScheme(Protocol):
     id: UUID
     login: str
+    role: UserRole
 
 
 async def issue_refresh_token(db: DbSession, user: UserScheme) -> str:
@@ -127,6 +144,7 @@ async def issue_refresh_token(db: DbSession, user: UserScheme) -> str:
         RefreshTokenDB(
             jti=jti,
             user_id=user.id,
+            role=user.role,
             expires_at=expires_at,
             created_at=now,
         )
@@ -136,6 +154,7 @@ async def issue_refresh_token(db: DbSession, user: UserScheme) -> str:
         id=user.id,
         login=user.login,
         jti=jti,
+        role=user.role,
         exp=expires_at,
         iat=now,
     )
@@ -149,7 +168,9 @@ async def signin_student(
     db: DbSession,
 ) -> StudentSigninResponse:
     user: User | None = await db.scalar(
-        select(User).where(User.login == r.login)
+        select(User).where(
+            (User.login == r.login) & (User.role == UserRole.STUDENT)
+        )
     )
     if user is None:
         raise auth_error()
@@ -167,6 +188,7 @@ async def signin_student(
         access_token=create_access_token(
             id=user.id,
             login=user.login,
+            role=user.role,
         ),
         refresh_token=refresh_token,
         token_type="bearer",
@@ -181,8 +203,11 @@ async def signin_tutor(
     db: DbSession,
 ) -> TutorSigninResponse:
     user: User | None = await db.scalar(
-        select(User).where(User.login == r.login)
+        select(User).where(
+            (User.login == r.login) & (User.role == UserRole.TUTOR)
+        )
     )
+
     if user is None:
         raise auth_error()
 
@@ -199,20 +224,22 @@ async def signin_tutor(
         access_token=create_access_token(
             id=user.id,
             login=user.login,
+            role=user.role,
         ),
         refresh_token=refresh_token,
         token_type="bearer",
     )
 
 
-@router.get("/me", status_code=200, response_model=StudentCheckTokenResponse)
+@router.get("/me", status_code=200, response_model=MeResponse)
 async def check_token_student(
     db: DbSession,
     user: Annotated[User, Depends(get_current_user)],
-) -> StudentCheckTokenResponse:
-    return StudentCheckTokenResponse(
+) -> MeResponse:
+    return MeResponse(
         id=user.id,
         login=user.login,
+        role=user.role,
     )
 
 
@@ -250,7 +277,11 @@ async def refresh_token(
 
     record.revoked_at = now
 
-    access_token = create_access_token(user.id, user.login)
+    access_token = create_access_token(
+        user.id,
+        user.login,
+        role=user.role,
+    )
     refresh_token = await issue_refresh_token(db, cast(UserScheme, user))
     await db.commit()
 

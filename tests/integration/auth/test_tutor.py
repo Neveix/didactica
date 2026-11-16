@@ -11,12 +11,19 @@ from didactica.auth.router import DbSession
 from didactica.auth.schemas import TutorSignupResponse
 from didactica.auth.security import JWT_ALGORITHM, create_access_token
 from didactica.config import settings
-from didactica.models import User
+from didactica.models import User, UserRole
 from tests.conftest import get_error_code
 
 URL_SIGNUP = "/api/signup/tutor"
+URL_SIGNUP_TUTOR = URL_SIGNUP
+URL_SIGNUP_STUDENT = "/api/signup/student"
+
 URL_SIGNIN = "/api/signin/tutor"
+URL_SIGNIN_TUTOR = URL_SIGNIN
+URL_SIGNIN_STUDENT = "/api/signin/student"
+
 URL_CHECK_TOKEN = "/api/me"
+
 URL_REFRESH_TOKEN = "/api/refresh"
 
 
@@ -106,3 +113,267 @@ async def test_signin_returns_200_with_valid_data(
     assert "access_token" in body
     assert "refresh_token" in body
     assert "password" not in body
+
+
+async def test_signin_returns_401_with_invalid_password(
+    async_client: AsyncClient,
+):
+    # Arrange
+    login = "user123"
+    payload1 = {"login": login, "password": "password123"}
+    payload2 = {"login": login, "password": "password456"}
+    resp1 = await async_client.post(URL_SIGNUP, json=payload1)
+    assert resp1.status_code == 201
+
+    # Act
+    resp = await async_client.post(URL_SIGNIN, json=payload2)
+
+    # Assert
+    assert resp.status_code == 401
+    assert get_error_code(resp) == ErrorCode.INVALID_CREDENTIALS
+
+
+async def test_signin_returns_401_with_unknown_login(
+    async_client: AsyncClient,
+):
+    # Arrange
+    payload1 = {"login": "login123", "password": "password123"}
+    payload2 = {"login": "login456", "password": "password123"}
+    resp1 = await async_client.post(URL_SIGNUP, json=payload1)
+    assert resp1.status_code == 201
+
+    # Act
+    resp = await async_client.post(URL_SIGNIN, json=payload2)
+
+    # Assert
+    assert resp.status_code == 401
+    assert get_error_code(resp) == ErrorCode.INVALID_CREDENTIALS
+
+
+async def test_check_token_returns_401_without_headers(
+    async_client: AsyncClient,
+):
+    # Arrange
+
+    # Act
+    resp = await async_client.get(URL_CHECK_TOKEN)
+
+    # Assert
+    assert resp.status_code == 401
+    assert get_error_code(resp) == ErrorCode.INVALID_TOKEN
+
+
+async def test_check_token_returns_200_with_valid_token(
+    async_client: AsyncClient,
+):
+    # Arrange
+    login = "user123"
+    password = "password123"
+    signup_resp = await async_client.post(
+        URL_SIGNUP, json={"login": login, "password": password}
+    )
+    assert signup_resp.status_code == 201
+
+    signin_resp = await async_client.post(
+        URL_SIGNIN, json={"login": login, "password": password}
+    )
+    assert signin_resp.status_code == 200
+    token = signin_resp.json()["access_token"]
+
+    # Act
+    resp = await async_client.get(
+        URL_CHECK_TOKEN, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    # Assert
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["login"] == login
+    assert "id" in body
+
+
+async def test_check_token_returns_401_with_expired_token(
+    async_client: AsyncClient,
+):
+    # Arrange
+    login = "user123"
+    password = "password123"
+    signup_resp = await async_client.post(
+        URL_SIGNUP, json={"login": login, "password": password}
+    )
+    assert signup_resp.status_code == 201
+    signup_resp_model = TutorSignupResponse.model_validate(signup_resp.json())
+
+    signin_resp = await async_client.post(
+        URL_SIGNIN, json={"login": login, "password": password}
+    )
+    assert signin_resp.status_code == 200
+    token = create_access_token(
+        id=signup_resp_model.id,
+        login=signup_resp_model.login,
+        role=UserRole.TUTOR,
+        exp=datetime.now(UTC) - timedelta(hours=1),
+    )
+    # Act
+    resp = await async_client.get(
+        URL_CHECK_TOKEN, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    # Assert
+    assert resp.status_code == 401
+    assert get_error_code(resp) == ErrorCode.INVALID_TOKEN
+
+
+async def test_check_token_returns_401_with_malformed_token(
+    async_client: AsyncClient,
+):
+    # Arrange
+    login = "user123"
+    password = "password123"
+    signup_resp = await async_client.post(
+        URL_SIGNUP, json={"login": login, "password": password}
+    )
+    assert signup_resp.status_code == 201
+    signup_resp_model = TutorSignupResponse.model_validate(signup_resp.json())
+
+    signin_resp = await async_client.post(
+        URL_SIGNIN, json={"login": login, "password": password}
+    )
+    assert signin_resp.status_code == 200
+    token = create_access_token(
+        id=signup_resp_model.id,
+        login=signup_resp_model.login,
+        role=UserRole.TUTOR,
+    )
+    token_charlist = list(token)
+    token_charlist[-2] = chr(ord(token_charlist[-2]) + 1)
+    token = "".join(token_charlist)
+
+    # Act
+    resp = await async_client.get(
+        URL_CHECK_TOKEN, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    # Assert
+    assert resp.status_code == 401
+    assert get_error_code(resp) == ErrorCode.INVALID_TOKEN
+
+
+async def test_check_token_returns_401_with_unknown_id(
+    async_client: AsyncClient,
+):
+    # Arrange
+    token = create_access_token(
+        id=uuid4(),
+        login="user123",
+        role=UserRole.TUTOR,
+    )
+    # Act
+    resp = await async_client.get(
+        URL_CHECK_TOKEN, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    # Assert
+    assert resp.status_code == 401
+    assert get_error_code(resp) == ErrorCode.INVALID_TOKEN
+
+
+async def test_refresh_returns_200_with_valid_token(
+    async_client: AsyncClient,
+):
+    # Arrange
+    login = "user123"
+    password = "password123"
+    payload = {"login": login, "password": password}
+    await async_client.post(URL_SIGNUP, json=payload)
+    signin_resp = await async_client.post(URL_SIGNIN, json=payload)
+    assert signin_resp.status_code == 200
+    refresh_token = signin_resp.json()["refresh_token"]
+
+    # Act
+    resp = await async_client.post(
+        URL_REFRESH_TOKEN, json={"refresh_token": refresh_token}
+    )
+
+    # Assert
+    assert resp.status_code == 200
+    body = resp.json()
+    assert "access_token" in body
+    assert "refresh_token" in body
+    assert body["refresh_token"] != refresh_token  # tests rotation
+
+
+async def test_refresh_returns_401_with_reused_token(
+    async_client: AsyncClient,
+):
+    # Arrange
+    login = "user123"
+    password = "password123"
+    payload = {"login": login, "password": password}
+    await async_client.post(URL_SIGNUP, json=payload)
+    signin_resp = await async_client.post(URL_SIGNIN, json=payload)
+    refresh1 = signin_resp.json()["refresh_token"]
+
+    # Act 1
+    resp1 = await async_client.post(
+        URL_REFRESH_TOKEN, json={"refresh_token": refresh1}
+    )
+    assert resp1.status_code == 200
+    refresh2 = resp1.json()["refresh_token"]
+    assert refresh2 != refresh1
+
+    # Act 2: reuse detection
+    resp2 = await async_client.post(
+        URL_REFRESH_TOKEN, json={"refresh_token": refresh1}
+    )
+    assert resp2.status_code == 401
+    assert get_error_code(resp2) == ErrorCode.INVALID_TOKEN
+
+    # Act 3
+    resp3 = await async_client.post(
+        URL_REFRESH_TOKEN, json={"refresh_token": refresh2}
+    )
+    assert resp3.status_code == 401
+    assert get_error_code(resp3) == ErrorCode.INVALID_TOKEN
+
+
+async def test_refresh_returns_401_with_wrong_scope(
+    async_client: AsyncClient,
+):
+    # Arrange
+    login = "user123"
+    password = "password123"
+    await async_client.post(
+        URL_SIGNUP, json={"login": login, "password": password}
+    )
+    signin_resp = await async_client.post(
+        URL_SIGNIN, json={"login": login, "password": password}
+    )
+    refresh1 = signin_resp.json()["refresh_token"]
+    payload = jwt.decode(
+        refresh1, settings.jwt_secret_key, algorithms=[JWT_ALGORITHM]
+    )
+    payload["scope"] = "access"
+    tampered = jwt.encode(
+        payload, settings.jwt_secret_key, algorithm=JWT_ALGORITHM
+    )
+
+    # Act
+    resp = await async_client.post(
+        URL_REFRESH_TOKEN, json={"refresh_token": tampered}
+    )
+
+    # Assert
+    assert resp.status_code == 401
+    assert get_error_code(resp) == ErrorCode.INVALID_TOKEN
+
+
+async def test_signin_tutor_returns_401_with_student_credentials(async_client):
+    await async_client.post(
+        URL_SIGNUP_STUDENT,
+        json={"login": "user123", "password": "password123"},
+    )
+    resp = await async_client.post(
+        URL_SIGNIN_TUTOR, json={"login": "user123", "password": "password123"}
+    )
+    assert resp.status_code == 401

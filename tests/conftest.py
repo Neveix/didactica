@@ -1,5 +1,3 @@
-from collections.abc import AsyncGenerator
-
 import asyncpg
 import pytest
 from httpx import ASGITransport, AsyncClient, Response
@@ -17,6 +15,7 @@ from didactica.models import Base
 
 test_engine = create_async_engine(
     settings.database_test_url,
+    echo=False,
     poolclass=NullPool,
 )
 
