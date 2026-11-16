@@ -1,5 +1,6 @@
 import uuid
 from datetime import UTC, datetime
+from enum import StrEnum
 
 from sqlalchemy import DateTime, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
@@ -10,8 +11,13 @@ class Base(DeclarativeBase):
     pass
 
 
-class Student(Base):
-    __tablename__ = "students"
+class UserRole(StrEnum):
+    STUDENT = "student"
+    TUTOR = "tutor"
+
+
+class User(Base):
+    __tablename__ = "user"
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -20,6 +26,7 @@ class Student(Base):
         String(255), unique=True, nullable=False
     )
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[UserRole] = mapped_column(String(20), nullable=False)
 
 
 class RefreshTokenDB(Base):
@@ -31,9 +38,9 @@ class RefreshTokenDB(Base):
     jti: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), unique=True, nullable=False, index=True
     )
-    student_id: Mapped[uuid.UUID] = mapped_column(
+    user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("students.id", ondelete="CASCADE"),
+        ForeignKey("user.id", ondelete="CASCADE"),
         nullable=False,
     )
     expires_at: Mapped[datetime] = mapped_column(

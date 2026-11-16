@@ -11,11 +11,11 @@ from didactica.auth.router import DbSession
 from didactica.auth.schemas import StudentSignupResponse
 from didactica.auth.security import JWT_ALGORITHM, create_access_token
 from didactica.config import settings
-from didactica.models import Student
+from didactica.models import User
 from tests.conftest import get_error_code
 
-URL_SIGNUP_STUDENT = "/api/signup/student"
-URL_SIGNIN_STUDENT = "/api/signin/student"
+URL_SIGNUP = "/api/signup/student"
+URL_SIGNIN = "/api/signin/student"
 URL_CHECK_TOKEN = "/api/me"
 URL_REFRESH_TOKEN = "/api/refresh"
 
@@ -24,7 +24,7 @@ async def test_signup_returns_201_with_valid_data(
     async_client: AsyncClient,
 ):
     # Arrange
-    url = URL_SIGNUP_STUDENT
+    url = URL_SIGNUP
     payload = {"login": "user123", "password": "password123"}
 
     # Act
@@ -42,7 +42,7 @@ async def test_signup_returns_409_with_existing_login(
     async_client: AsyncClient,
 ):
     # Arrange
-    url = URL_SIGNUP_STUDENT
+    url = URL_SIGNUP
     payload = {"login": "user123", "password": "password123"}
 
     # Act
@@ -59,7 +59,7 @@ async def test_signup_dont_save_plain_password(
     db_session: DbSession,
 ):
     # Arrange
-    url = URL_SIGNUP_STUDENT
+    url = URL_SIGNUP
     payload = {"login": "user123", "password": "password123"}
 
     # Act
@@ -68,7 +68,7 @@ async def test_signup_dont_save_plain_password(
     # Assert
     assert resp1.status_code == 201
     password_hash = await db_session.scalar(
-        select(Student.password_hash).where(Student.login == payload["login"])
+        select(User.password_hash).where(User.login == payload["login"])
     )
     assert password_hash != payload["password"]
 
@@ -77,7 +77,7 @@ async def test_signup_returns_422_with_short_password(
     async_client: AsyncClient,
 ):
     # Arrange
-    url = URL_SIGNUP_STUDENT
+    url = URL_SIGNUP
     payload = {"login": "user123", "password": "pswrd"}
 
     # Act
@@ -94,11 +94,11 @@ async def test_signin_returns_200_with_valid_data(
     login = "user123"
     password = "password123"
     payload = {"login": login, "password": password}
-    resp1 = await async_client.post(URL_SIGNUP_STUDENT, json=payload)
+    resp1 = await async_client.post(URL_SIGNUP, json=payload)
     assert resp1.status_code == 201
 
     # Act
-    resp = await async_client.post(URL_SIGNIN_STUDENT, json=payload)
+    resp = await async_client.post(URL_SIGNIN, json=payload)
 
     # Assert
     assert resp.status_code == 200
@@ -115,11 +115,11 @@ async def test_signin_returns_401_with_invalid_password(
     login = "user123"
     payload1 = {"login": login, "password": "password123"}
     payload2 = {"login": login, "password": "password456"}
-    resp1 = await async_client.post(URL_SIGNUP_STUDENT, json=payload1)
+    resp1 = await async_client.post(URL_SIGNUP, json=payload1)
     assert resp1.status_code == 201
 
     # Act
-    resp = await async_client.post(URL_SIGNIN_STUDENT, json=payload2)
+    resp = await async_client.post(URL_SIGNIN, json=payload2)
 
     # Assert
     assert resp.status_code == 401
@@ -132,11 +132,11 @@ async def test_signin_returns_401_with_unknown_login(
     # Arrange
     payload1 = {"login": "login123", "password": "password123"}
     payload2 = {"login": "login456", "password": "password123"}
-    resp1 = await async_client.post(URL_SIGNUP_STUDENT, json=payload1)
+    resp1 = await async_client.post(URL_SIGNUP, json=payload1)
     assert resp1.status_code == 201
 
     # Act
-    resp = await async_client.post(URL_SIGNIN_STUDENT, json=payload2)
+    resp = await async_client.post(URL_SIGNIN, json=payload2)
 
     # Assert
     assert resp.status_code == 401
@@ -163,12 +163,12 @@ async def test_check_token_returns_200_with_valid_token(
     login = "user123"
     password = "password123"
     signup_resp = await async_client.post(
-        URL_SIGNUP_STUDENT, json={"login": login, "password": password}
+        URL_SIGNUP, json={"login": login, "password": password}
     )
     assert signup_resp.status_code == 201
 
     signin_resp = await async_client.post(
-        URL_SIGNIN_STUDENT, json={"login": login, "password": password}
+        URL_SIGNIN, json={"login": login, "password": password}
     )
     assert signin_resp.status_code == 200
     token = signin_resp.json()["access_token"]
@@ -192,7 +192,7 @@ async def test_check_token_returns_401_with_expired_token(
     login = "user123"
     password = "password123"
     signup_resp = await async_client.post(
-        URL_SIGNUP_STUDENT, json={"login": login, "password": password}
+        URL_SIGNUP, json={"login": login, "password": password}
     )
     assert signup_resp.status_code == 201
     signup_resp_model = StudentSignupResponse.model_validate(
@@ -200,7 +200,7 @@ async def test_check_token_returns_401_with_expired_token(
     )
 
     signin_resp = await async_client.post(
-        URL_SIGNIN_STUDENT, json={"login": login, "password": password}
+        URL_SIGNIN, json={"login": login, "password": password}
     )
     assert signin_resp.status_code == 200
     token = create_access_token(
@@ -225,7 +225,7 @@ async def test_check_token_returns_401_with_malformed_token(
     login = "user123"
     password = "password123"
     signup_resp = await async_client.post(
-        URL_SIGNUP_STUDENT, json={"login": login, "password": password}
+        URL_SIGNUP, json={"login": login, "password": password}
     )
     assert signup_resp.status_code == 201
     signup_resp_model = StudentSignupResponse.model_validate(
@@ -233,7 +233,7 @@ async def test_check_token_returns_401_with_malformed_token(
     )
 
     signin_resp = await async_client.post(
-        URL_SIGNIN_STUDENT, json={"login": login, "password": password}
+        URL_SIGNIN, json={"login": login, "password": password}
     )
     assert signin_resp.status_code == 200
     token = create_access_token(
@@ -279,8 +279,8 @@ async def test_refresh_returns_200_with_valid_token(
     login = "user123"
     password = "password123"
     payload = {"login": login, "password": password}
-    await async_client.post(URL_SIGNUP_STUDENT, json=payload)
-    signin_resp = await async_client.post(URL_SIGNIN_STUDENT, json=payload)
+    await async_client.post(URL_SIGNUP, json=payload)
+    signin_resp = await async_client.post(URL_SIGNIN, json=payload)
     assert signin_resp.status_code == 200
     refresh_token = signin_resp.json()["refresh_token"]
 
@@ -304,8 +304,8 @@ async def test_refresh_returns_401_with_reused_token(
     login = "user123"
     password = "password123"
     payload = {"login": login, "password": password}
-    await async_client.post(URL_SIGNUP_STUDENT, json=payload)
-    signin_resp = await async_client.post(URL_SIGNIN_STUDENT, json=payload)
+    await async_client.post(URL_SIGNUP, json=payload)
+    signin_resp = await async_client.post(URL_SIGNIN, json=payload)
     refresh1 = signin_resp.json()["refresh_token"]
 
     # Act 1
@@ -338,10 +338,10 @@ async def test_refresh_returns_401_with_wrong_scope(
     login = "user123"
     password = "password123"
     await async_client.post(
-        URL_SIGNUP_STUDENT, json={"login": login, "password": password}
+        URL_SIGNUP, json={"login": login, "password": password}
     )
     signin_resp = await async_client.post(
-        URL_SIGNIN_STUDENT, json={"login": login, "password": password}
+        URL_SIGNIN, json={"login": login, "password": password}
     )
     refresh1 = signin_resp.json()["refresh_token"]
     payload = jwt.decode(

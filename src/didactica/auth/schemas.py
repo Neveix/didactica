@@ -17,11 +17,30 @@ class StudentSignupResponse(BaseModel):
     login: str
 
 
+class TutorSignupRequest(SignRequestFieldsBase):
+    pass
+
+
+class TutorSignupResponse(BaseModel):
+    id: UUID
+    login: str
+
+
 class StudentSigninRequest(SignRequestFieldsBase):
     pass
 
 
 class StudentSigninResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str
+
+
+class TutorSigninRequest(SignRequestFieldsBase):
+    pass
+
+
+class TutorSigninResponse(BaseModel):
     access_token: str
     refresh_token: str
     token_type: str
