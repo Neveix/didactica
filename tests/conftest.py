@@ -3,6 +3,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import NullPool
 from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
@@ -12,24 +13,6 @@ from didactica.config import settings
 from didactica.db import get_db
 from didactica.main import app
 from didactica.models import Base
-
-test_engine = create_async_engine(
-    settings.database_test_url,
-    echo=False,
-    poolclass=NullPool,
-)
-
-TestSessionLocal = async_sessionmaker(
-    test_engine, expire_on_commit=False, class_=AsyncSession
-)
-
-
-async def override_get_db():
-    async with TestSessionLocal() as session:
-        yield session
-
-
-app.dependency_overrides[get_db] = override_get_db
 
 
 async def _create_test_db():
@@ -58,29 +41,61 @@ async def _drop_test_db():
         await conn.close()
 
 
-async def _setup_tables():
-    async with test_engine.begin() as conn:
+async def _setup_tables(engine: AsyncEngine):
+    async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
 
-async def _drop_tables():
-    async with test_engine.begin() as conn:
+async def _drop_tables(engine: AsyncEngine):
+    async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
 
 
-@pytest.fixture(scope="session", autouse=True)
-async def setup_database():
-    await _create_test_db()
-    await _setup_tables()
-    yield
-    await _drop_tables()
-    await test_engine.dispose()
-    await _drop_test_db()
+@pytest.fixture
+async def test_engine():
+    engine = create_async_engine(
+        settings.database_test_url,
+        echo=False,
+        poolclass=NullPool,
+    )
+    yield engine
+    await engine.dispose()
 
 
 @pytest.fixture
-async def db_session():
-    async with TestSessionLocal() as session:
+async def test_session_local(
+    test_engine: AsyncEngine,
+) -> async_sessionmaker[AsyncSession]:
+    return async_sessionmaker(
+        test_engine, expire_on_commit=False, class_=AsyncSession
+    )
+
+
+@pytest.fixture(autouse=True)
+async def setup_database(test_engine: AsyncEngine):
+    await _create_test_db()
+    await _setup_tables(test_engine)
+    yield
+    await _drop_tables(test_engine)
+    await _drop_test_db()
+
+
+@pytest.fixture(autouse=True)
+async def override_get_db(
+    test_session_local: async_sessionmaker[AsyncSession],
+):
+    async def _override():
+        async with test_session_local() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = _override
+    yield
+    app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture
+async def db_session(test_session_local: async_sessionmaker[AsyncSession]):
+    async with test_session_local() as session:
         yield session
 
 
@@ -94,11 +109,11 @@ async def async_client():
 
 
 @pytest.fixture(autouse=True)
-async def clean_tables():
-    yield
+async def clean_tables(test_engine: AsyncEngine, setup_database):
     async with test_engine.begin() as conn:
         for table in reversed(Base.metadata.sorted_tables):
             await conn.execute(table.delete())
+    yield
 
 
 def get_error_code(resp: Response) -> str:
