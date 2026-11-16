@@ -7,7 +7,11 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from didactica.auth.errors import auth_error, invalid_token_error
+from didactica.auth.errors import (
+    auth_error,
+    forbidden_error,
+    invalid_token_error,
+)
 from didactica.auth.security import (
     create_access_token,
     create_refresh_token,
@@ -64,7 +68,7 @@ async def get_current_student(
     user: Annotated[User, Depends(get_current_user)],
 ) -> User:
     if user.role != UserRole.STUDENT:
-        raise invalid_token_error()
+        raise forbidden_error()
     return user
 
 
@@ -72,7 +76,7 @@ async def get_current_tutor(
     user: Annotated[User, Depends(get_current_user)],
 ) -> User:
     if user.role != UserRole.TUTOR:
-        raise invalid_token_error()
+        raise forbidden_error()
     return user
 
 

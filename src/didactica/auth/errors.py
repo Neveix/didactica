@@ -6,6 +6,7 @@ from fastapi import HTTPException
 class ErrorCode(StrEnum):
     INVALID_CREDENTIALS = "ERR_INVALID_CREDENTIALS"
     INVALID_TOKEN = "ERR_INVALID_TOKEN"
+    FORBIDDEN = "FORBIDDEN"
 
 
 def auth_error() -> HTTPException:
@@ -24,5 +25,15 @@ def invalid_token_error() -> HTTPException:
         detail={
             "code": ErrorCode.INVALID_TOKEN,
             "message": "Invalid token",
+        },
+    )
+
+
+def forbidden_error() -> HTTPException:
+    return HTTPException(
+        status_code=403,
+        detail={
+            "code": ErrorCode.FORBIDDEN,
+            "message": "Forbidden",
         },
     )
