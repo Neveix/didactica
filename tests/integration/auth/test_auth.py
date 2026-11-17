@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from didactica.auth.errors import ErrorCode
 from didactica.auth.router import DbSession
-from didactica.auth.schemas import StudentSignupResponse
+from didactica.auth.schemas import SignupResponse
 from didactica.auth.security import JWT_ALGORITHM, create_access_token
 from didactica.config import settings
 from didactica.models import User, UserRole
@@ -251,9 +251,7 @@ async def test_check_token_returns_401_with_expired_token(
         url_signup, json={"login": login, "password": password}
     )
     assert signup_resp.status_code == 201
-    signup_resp_model = StudentSignupResponse.model_validate(
-        signup_resp.json()
-    )
+    signup_resp_model = SignupResponse.model_validate(signup_resp.json())
 
     signin_resp = await async_client.post(
         url_signin, json={"login": login, "password": password}
@@ -289,9 +287,7 @@ async def test_check_token_returns_401_with_malformed_token(
         url_signup, json={"login": login, "password": password}
     )
     assert signup_resp.status_code == 201
-    signup_resp_model = StudentSignupResponse.model_validate(
-        signup_resp.json()
-    )
+    signup_resp_model = SignupResponse.model_validate(signup_resp.json())
 
     signin_resp = await async_client.post(
         url_signin, json={"login": login, "password": password}

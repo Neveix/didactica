@@ -1,12 +1,13 @@
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Protocol, cast
+from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from didactica.auth.deps import DbSession
 from didactica.auth.errors import (
     forbidden_error,
     invalid_token_error,
@@ -18,11 +19,9 @@ from didactica.auth.security import (
     decode_refresh_token,
 )
 from didactica.auth.service import (
-    UserScheme,
-    signin,
+    authenticate,
     signup,
 )
-from didactica.db import get_db
 from didactica.models import RefreshTokenDB, User, UserRole
 
 from .schemas import (
@@ -36,8 +35,6 @@ from .schemas import (
 )
 
 router = APIRouter(prefix="/api")
-
-DbSession = Annotated[AsyncSession, Depends(get_db)]
 
 security = HTTPBearer(auto_error=False)
 
@@ -78,7 +75,7 @@ async def get_current_tutor(
     return user
 
 
-async def issue_refresh_token(db: DbSession, user: UserScheme) -> str:
+async def issue_refresh_token(db: AsyncSession, user: User) -> str:
     "Needs await db.commit() after use"
     jti = uuid4()
     now = datetime.now(UTC)
@@ -109,7 +106,11 @@ async def signup_student(
     r: SignupRequest,
     db: DbSession,
 ) -> SignupResponse:
-    return await signup(r, db, UserRole.STUDENT)
+    user = await signup(r, db, UserRole.STUDENT)
+    return SignupResponse(
+        id=user.id,
+        login=user.login,
+    )
 
 
 @router.post("/signup/tutor", status_code=201, response_model=SignupResponse)
@@ -117,16 +118,20 @@ async def signup_tutor(
     r: SignupRequest,
     db: DbSession,
 ) -> SignupResponse:
-    return await signup(r, db, UserRole.TUTOR)
+    user = await signup(r, db, UserRole.TUTOR)
+    return SignupResponse(
+        id=user.id,
+        login=user.login,
+    )
 
 
 async def create_signin_response(
-    db: DbSession,
-    user: UserScheme,
-):
+    db: AsyncSession,
+    user: User,
+) -> SigninResponse:
     refresh_token = await issue_refresh_token(
         db=db,
-        user=cast(UserScheme, user),
+        user=user,
     )
     await db.commit()
 
@@ -146,7 +151,7 @@ async def signin_student(
     r: SigninRequest,
     db: DbSession,
 ) -> SigninResponse:
-    user = await signin(r, db, UserRole.STUDENT)
+    user = await authenticate(r, db, UserRole.STUDENT)
     return await create_signin_response(db, user)
 
 
@@ -155,7 +160,7 @@ async def signin_tutor(
     r: SigninRequest,
     db: DbSession,
 ) -> SigninResponse:
-    user = await signin(r, db, UserRole.TUTOR)
+    user = await authenticate(r, db, UserRole.TUTOR)
     return await create_signin_response(db, user)
 
 
@@ -210,7 +215,7 @@ async def refresh_token(
         user.login,
         role=user.role,
     )
-    refresh_token = await issue_refresh_token(db, cast(UserScheme, user))
+    refresh_token = await issue_refresh_token(db, user)
     await db.commit()
 
     return RefreshTokenResponse(

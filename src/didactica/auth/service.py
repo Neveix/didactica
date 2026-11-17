@@ -1,39 +1,27 @@
-from datetime import UTC, datetime, timedelta
-from typing import Protocol, cast
-from uuid import UUID, uuid4
-
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from didactica.auth.errors import (
     auth_error,
     login_taken_error,
 )
-from didactica.auth.router import DbSession
 from didactica.auth.security import (
     hash_password,
     verify_password,
 )
-from didactica.models import RefreshTokenDB, User, UserRole
+from didactica.models import User, UserRole
 
 from .schemas import (
     SigninRequest,
-    SigninResponse,
     SignupRequest,
-    SignupResponse,
 )
-
-
-class UserScheme(Protocol):
-    id: UUID
-    login: str
-    role: UserRole
 
 
 async def signup(
     r: SignupRequest,
-    db: DbSession,
+    db: AsyncSession,
     role: UserRole,
-) -> UserScheme:
+) -> User:
     existing = await db.scalar(select(User).where(User.login == r.login))
     if existing is not None:
         raise login_taken_error()
@@ -47,16 +35,16 @@ async def signup(
     await db.commit()
     await db.refresh(user)
 
-    return cast(UserScheme, user)
+    return user
 
 
-async def signin(
+async def authenticate(
     r: SigninRequest,
-    db: DbSession,
+    db: AsyncSession,
     role: UserRole,
-) -> UserScheme:
+) -> User:
     user: User | None = await db.scalar(
-        select(User).where((User.login == r.login) & (User.role == role))
+        select(User).where(User.login == r.login, User.role == role)
     )
     if user is None:
         raise auth_error()
@@ -64,4 +52,4 @@ async def signin(
     if not verify_password(r.password, user.password_hash):
         raise auth_error()
 
-    return cast(UserScheme, user)
+    return user
