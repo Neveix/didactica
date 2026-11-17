@@ -5,44 +5,22 @@ from pydantic import BaseModel, Field
 from didactica.models import UserRole
 
 
-class SignRequestFieldsBase(BaseModel):
+class SignupRequest(BaseModel):
     login: str
     password: str = Field(min_length=6)
 
 
-class StudentSignupRequest(SignRequestFieldsBase):
-    pass
-
-
-class StudentSignupResponse(BaseModel):
+class SignupResponse(BaseModel):
     id: UUID
     login: str
 
 
-class TutorSignupRequest(SignRequestFieldsBase):
-    pass
-
-
-class TutorSignupResponse(BaseModel):
-    id: UUID
+class SigninRequest(BaseModel):
     login: str
+    password: str = Field(min_length=6)
 
 
-class StudentSigninRequest(SignRequestFieldsBase):
-    pass
-
-
-class StudentSigninResponse(BaseModel):
-    access_token: str
-    refresh_token: str
-    token_type: str
-
-
-class TutorSigninRequest(SignRequestFieldsBase):
-    pass
-
-
-class TutorSigninResponse(BaseModel):
+class SigninResponse(BaseModel):
     access_token: str
     refresh_token: str
     token_type: str

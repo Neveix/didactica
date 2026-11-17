@@ -8,7 +8,6 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from didactica.auth.errors import (
-    auth_error,
     forbidden_error,
     invalid_token_error,
 )
@@ -17,8 +16,11 @@ from didactica.auth.security import (
     create_refresh_token,
     decode_access_token,
     decode_refresh_token,
-    hash_password,
-    verify_password,
+)
+from didactica.auth.service import (
+    UserScheme,
+    signin,
+    signup,
 )
 from didactica.db import get_db
 from didactica.models import RefreshTokenDB, User, UserRole
@@ -27,14 +29,10 @@ from .schemas import (
     MeResponse,
     RefreshTokenRequest,
     RefreshTokenResponse,
-    StudentSigninRequest,
-    StudentSigninResponse,
-    StudentSignupRequest,
-    StudentSignupResponse,
-    TutorSigninRequest,
-    TutorSigninResponse,
-    TutorSignupRequest,
-    TutorSignupResponse,
+    SigninRequest,
+    SigninResponse,
+    SignupRequest,
+    SignupResponse,
 )
 
 router = APIRouter(prefix="/api")
@@ -80,64 +78,6 @@ async def get_current_tutor(
     return user
 
 
-@router.post(
-    "/signup/student", status_code=201, response_model=StudentSignupResponse
-)
-async def signup_student(
-    r: StudentSignupRequest,
-    db: DbSession,
-) -> StudentSignupResponse:
-    existing = await db.scalar(select(User).where(User.login == r.login))
-    if existing is not None:
-        raise HTTPException(status_code=409, detail="Login already taken")
-
-    user = User(
-        login=r.login,
-        password_hash=hash_password(r.password),
-        role=UserRole.STUDENT,
-    )
-    db.add(user)
-    await db.commit()
-    await db.refresh(user)
-
-    return StudentSignupResponse(
-        id=user.id,
-        login=user.login,
-    )
-
-
-@router.post(
-    "/signup/tutor", status_code=201, response_model=TutorSignupResponse
-)
-async def signup_tutor(
-    r: TutorSignupRequest,
-    db: DbSession,
-) -> TutorSignupResponse:
-    existing = await db.scalar(select(User).where(User.login == r.login))
-    if existing is not None:
-        raise HTTPException(status_code=409, detail="Login already taken")
-
-    user = User(
-        login=r.login,
-        password_hash=hash_password(r.password),
-        role=UserRole.TUTOR,
-    )
-    db.add(user)
-    await db.commit()
-    await db.refresh(user)
-
-    return TutorSignupResponse(
-        id=user.id,
-        login=user.login,
-    )
-
-
-class UserScheme(Protocol):
-    id: UUID
-    login: str
-    role: UserRole
-
-
 async def issue_refresh_token(db: DbSession, user: UserScheme) -> str:
     "Needs await db.commit() after use"
     jti = uuid4()
@@ -164,75 +104,59 @@ async def issue_refresh_token(db: DbSession, user: UserScheme) -> str:
     )
 
 
-@router.post(
-    "/signin/student", status_code=200, response_model=StudentSigninResponse
-)
+@router.post("/signup/student", status_code=201, response_model=SignupResponse)
+async def signup_student(
+    r: SignupRequest,
+    db: DbSession,
+) -> SignupResponse:
+    return await signup(r, db, UserRole.STUDENT)
+
+
+@router.post("/signup/tutor", status_code=201, response_model=SignupResponse)
+async def signup_tutor(
+    r: SignupRequest,
+    db: DbSession,
+) -> SignupResponse:
+    return await signup(r, db, UserRole.TUTOR)
+
+
+async def create_signin_response(
+    db: DbSession,
+    user: UserScheme,
+):
+    refresh_token = await issue_refresh_token(
+        db=db,
+        user=cast(UserScheme, user),
+    )
+    await db.commit()
+
+    return SigninResponse(
+        access_token=create_access_token(
+            id=user.id,
+            login=user.login,
+            role=user.role,
+        ),
+        refresh_token=refresh_token,
+        token_type="bearer",
+    )
+
+
+@router.post("/signin/student", status_code=200, response_model=SigninResponse)
 async def signin_student(
-    r: StudentSigninRequest,
+    r: SigninRequest,
     db: DbSession,
-) -> StudentSigninResponse:
-    user: User | None = await db.scalar(
-        select(User).where(
-            (User.login == r.login) & (User.role == UserRole.STUDENT)
-        )
-    )
-    if user is None:
-        raise auth_error()
-
-    if not verify_password(r.password, user.password_hash):
-        raise auth_error()
-
-    refresh_token = await issue_refresh_token(
-        db=db,
-        user=cast(UserScheme, user),
-    )
-    await db.commit()
-
-    return StudentSigninResponse(
-        access_token=create_access_token(
-            id=user.id,
-            login=user.login,
-            role=user.role,
-        ),
-        refresh_token=refresh_token,
-        token_type="bearer",
-    )
+) -> SigninResponse:
+    user = await signin(r, db, UserRole.STUDENT)
+    return await create_signin_response(db, user)
 
 
-@router.post(
-    "/signin/tutor", status_code=200, response_model=TutorSigninResponse
-)
+@router.post("/signin/tutor", status_code=200, response_model=SigninResponse)
 async def signin_tutor(
-    r: TutorSigninRequest,
+    r: SigninRequest,
     db: DbSession,
-) -> TutorSigninResponse:
-    user: User | None = await db.scalar(
-        select(User).where(
-            (User.login == r.login) & (User.role == UserRole.TUTOR)
-        )
-    )
-
-    if user is None:
-        raise auth_error()
-
-    if not verify_password(r.password, user.password_hash):
-        raise auth_error()
-
-    refresh_token = await issue_refresh_token(
-        db=db,
-        user=cast(UserScheme, user),
-    )
-    await db.commit()
-
-    return TutorSigninResponse(
-        access_token=create_access_token(
-            id=user.id,
-            login=user.login,
-            role=user.role,
-        ),
-        refresh_token=refresh_token,
-        token_type="bearer",
-    )
+) -> SigninResponse:
+    user = await signin(r, db, UserRole.TUTOR)
+    return await create_signin_response(db, user)
 
 
 @router.get("/me", status_code=200, response_model=MeResponse)

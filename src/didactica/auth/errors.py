@@ -7,6 +7,7 @@ class ErrorCode(StrEnum):
     INVALID_CREDENTIALS = "ERR_INVALID_CREDENTIALS"
     INVALID_TOKEN = "ERR_INVALID_TOKEN"
     FORBIDDEN = "FORBIDDEN"
+    LOGIN_TAKEN = "LOGIN_TAKEN"
 
 
 def auth_error() -> HTTPException:
@@ -35,5 +36,15 @@ def forbidden_error() -> HTTPException:
         detail={
             "code": ErrorCode.FORBIDDEN,
             "message": "Forbidden",
+        },
+    )
+
+
+def login_taken_error() -> HTTPException:
+    return HTTPException(
+        status_code=409,
+        detail={
+            "code": ErrorCode.LOGIN_TAKEN,
+            "message": "Login taken",
         },
     )
