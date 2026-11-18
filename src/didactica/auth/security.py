@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -12,15 +13,17 @@ from didactica.config import SettingsModel
 from didactica.models import UserRole
 
 
-def get_pwd_context(
-    settings: Settings,
-):
-    pwd_context = CryptContext(
+@lru_cache
+def _make_pwd_context(rounds: int) -> CryptContext:
+    return CryptContext(
         schemes=["bcrypt"],
         deprecated="auto",
-        bcrypt__rounds=settings.bcrypt_rounds,
+        bcrypt__rounds=rounds,
     )
-    return pwd_context
+
+
+def get_pwd_context(settings: Settings) -> CryptContext:
+    return _make_pwd_context(settings.bcrypt_rounds)
 
 
 PwdContext = Annotated[CryptContext, Depends(get_pwd_context)]
