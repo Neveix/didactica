@@ -1,3 +1,4 @@
+from passlib.context import CryptContext
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +22,7 @@ async def signup(
     r: SignupRequest,
     db: AsyncSession,
     role: UserRole,
+    crypt_context: CryptContext,
 ) -> User:
     existing = await db.scalar(select(User).where(User.login == r.login))
     if existing is not None:
@@ -28,7 +30,7 @@ async def signup(
 
     user = User(
         login=r.login,
-        password_hash=hash_password(r.password),
+        password_hash=hash_password(crypt_context, r.password),
         role=role,
     )
     db.add(user)
@@ -42,6 +44,7 @@ async def authenticate(
     r: SigninRequest,
     db: AsyncSession,
     role: UserRole,
+    crypt_context: CryptContext,
 ) -> User:
     user: User | None = await db.scalar(
         select(User).where(User.login == r.login, User.role == role)
@@ -49,7 +52,7 @@ async def authenticate(
     if user is None:
         raise auth_error()
 
-    if not verify_password(r.password, user.password_hash):
+    if not verify_password(crypt_context, r.password, user.password_hash):
         raise auth_error()
 
     return user

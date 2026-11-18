@@ -1,5 +1,4 @@
 from collections.abc import AsyncGenerator
-from time import time
 
 import asyncpg
 import pytest
@@ -13,16 +12,24 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from didactica.config import settings
-from didactica.db import get_db
+from didactica.auth.deps import get_db
+from didactica.config import SettingsModel, get_settings
 from didactica.main import app
 from didactica.models import Base
 
+test_settings = SettingsModel(_env_file=".env.test")  # type: ignore
+app.dependency_overrides[get_settings] = lambda: test_settings
+
+
+@pytest.fixture
+def settings():
+    return test_settings
+
 
 async def _create_test_db():
-    conn = await asyncpg.connect(settings.database_admin_url)
+    conn = await asyncpg.connect(test_settings.database_admin_url)
     try:
-        await conn.execute(f'CREATE DATABASE "{settings.database_test_name}"')
+        await conn.execute(f'CREATE DATABASE "{test_settings.database_name}"')
     except asyncpg.exceptions.DuplicateDatabaseError:
         pass
     finally:
@@ -30,16 +37,16 @@ async def _create_test_db():
 
 
 async def _drop_test_db():
-    conn = await asyncpg.connect(settings.database_admin_url)
+    conn = await asyncpg.connect(test_settings.database_admin_url)
     try:
         await conn.execute(f"""
             SELECT pg_terminate_backend(pg_stat_activity.pid)
             FROM pg_stat_activity
-            WHERE pg_stat_activity.datname = '{settings.database_test_name}'
+            WHERE pg_stat_activity.datname = '{test_settings.database_name}'
               AND pid <> pg_backend_pid()
         """)
         await conn.execute(
-            f'DROP DATABASE IF EXISTS "{settings.database_test_name}"'
+            f'DROP DATABASE IF EXISTS "{test_settings.database_name}"'
         )
     finally:
         await conn.close()
@@ -48,7 +55,7 @@ async def _drop_test_db():
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def test_engine() -> AsyncGenerator[AsyncEngine]:
     engine = create_async_engine(
-        settings.database_test_url,
+        test_settings.database_url,
         echo=False,
     )
     yield engine

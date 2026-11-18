@@ -7,12 +7,13 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from didactica.auth.deps import DbSession
+from didactica.auth.deps import DbSession, Settings
 from didactica.auth.errors import (
     forbidden_error,
     invalid_token_error,
 )
 from didactica.auth.security import (
+    PwdContext,
     create_access_token,
     create_refresh_token,
     decode_access_token,
@@ -44,11 +45,12 @@ async def get_current_user(
         HTTPAuthorizationCredentials | None, Depends(security)
     ],
     db: DbSession,
+    settings: Settings,
 ) -> User:
     if credentials is None:
         raise invalid_token_error()
 
-    payload = decode_access_token(credentials.credentials)
+    payload = decode_access_token(settings, credentials.credentials)
     if payload is None:
         raise invalid_token_error()
 
@@ -75,7 +77,11 @@ async def get_current_tutor(
     return user
 
 
-async def issue_refresh_token(db: AsyncSession, user: User) -> str:
+async def issue_refresh_token(
+    db: AsyncSession,
+    user: User,
+    settings: Settings,
+) -> str:
     "Needs await db.commit() after use"
     jti = uuid4()
     now = datetime.now(UTC)
@@ -92,6 +98,7 @@ async def issue_refresh_token(db: AsyncSession, user: User) -> str:
     )
 
     return create_refresh_token(
+        settings=settings,
         id=user.id,
         login=user.login,
         jti=jti,
@@ -105,8 +112,14 @@ async def issue_refresh_token(db: AsyncSession, user: User) -> str:
 async def signup_student(
     r: SignupRequest,
     db: DbSession,
+    crypt_context: PwdContext,
 ) -> SignupResponse:
-    user = await signup(r, db, UserRole.STUDENT)
+    user = await signup(
+        r,
+        db,
+        UserRole.STUDENT,
+        crypt_context=crypt_context,
+    )
     return SignupResponse(
         id=user.id,
         login=user.login,
@@ -117,8 +130,14 @@ async def signup_student(
 async def signup_tutor(
     r: SignupRequest,
     db: DbSession,
+    crypt_context: PwdContext,
 ) -> SignupResponse:
-    user = await signup(r, db, UserRole.TUTOR)
+    user = await signup(
+        r,
+        db,
+        UserRole.TUTOR,
+        crypt_context=crypt_context,
+    )
     return SignupResponse(
         id=user.id,
         login=user.login,
@@ -128,10 +147,12 @@ async def signup_tutor(
 async def create_signin_response(
     db: AsyncSession,
     user: User,
+    settings: Settings,
 ) -> SigninResponse:
     refresh_token = await issue_refresh_token(
         db=db,
         user=user,
+        settings=settings,
     )
     await db.commit()
 
@@ -140,6 +161,7 @@ async def create_signin_response(
             id=user.id,
             login=user.login,
             role=user.role,
+            settings=settings,
         ),
         refresh_token=refresh_token,
         token_type="bearer",
@@ -150,18 +172,40 @@ async def create_signin_response(
 async def signin_student(
     r: SigninRequest,
     db: DbSession,
+    crypt_context: PwdContext,
+    settings: Settings,
 ) -> SigninResponse:
-    user = await authenticate(r, db, UserRole.STUDENT)
-    return await create_signin_response(db, user)
+    user = await authenticate(
+        r,
+        db,
+        UserRole.STUDENT,
+        crypt_context=crypt_context,
+    )
+    return await create_signin_response(
+        db,
+        user,
+        settings,
+    )
 
 
 @router.post("/signin/tutor", status_code=200, response_model=SigninResponse)
 async def signin_tutor(
     r: SigninRequest,
     db: DbSession,
+    crypt_context: PwdContext,
+    settings: Settings,
 ) -> SigninResponse:
-    user = await authenticate(r, db, UserRole.TUTOR)
-    return await create_signin_response(db, user)
+    user = await authenticate(
+        r,
+        db,
+        UserRole.TUTOR,
+        crypt_context=crypt_context,
+    )
+    return await create_signin_response(
+        db,
+        user,
+        settings,
+    )
 
 
 @router.get("/me", status_code=200, response_model=MeResponse)
@@ -180,8 +224,9 @@ async def check_token_student(
 async def refresh_token(
     r: RefreshTokenRequest,
     db: DbSession,
+    settings: Settings,
 ) -> RefreshTokenResponse:
-    decoded = decode_refresh_token(r.refresh_token)
+    decoded = decode_refresh_token(settings, r.refresh_token)
     if decoded is None:
         raise invalid_token_error()
 
@@ -211,11 +256,16 @@ async def refresh_token(
     record.revoked_at = now
 
     access_token = create_access_token(
-        user.id,
-        user.login,
+        settings=settings,
+        id=user.id,
+        login=user.login,
         role=user.role,
     )
-    refresh_token = await issue_refresh_token(db, user)
+    refresh_token = await issue_refresh_token(
+        db,
+        user,
+        settings,
+    )
     await db.commit()
 
     return RefreshTokenResponse(

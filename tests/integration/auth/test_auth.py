@@ -11,7 +11,7 @@ from didactica.auth.errors import ErrorCode
 from didactica.auth.router import DbSession
 from didactica.auth.schemas import SignupResponse
 from didactica.auth.security import JWT_ALGORITHM, create_access_token
-from didactica.config import settings
+from didactica.config import SettingsModel
 from didactica.models import User, UserRole
 from tests.conftest import get_error_code
 
@@ -240,6 +240,7 @@ async def test_check_token_returns_200_with_valid_token(
 @pytest.mark.parametrize(*DEFAULT_PARAMETERS)
 async def test_check_token_returns_401_with_expired_token(
     async_client: AsyncClient,
+    settings: SettingsModel,
     role: UserRole,
 ):
     # Arrange
@@ -258,6 +259,7 @@ async def test_check_token_returns_401_with_expired_token(
     )
     assert signin_resp.status_code == 200
     token = create_access_token(
+        settings=settings,
         id=signup_resp_model.id,
         login=signup_resp_model.login,
         role=UserRole.STUDENT,
@@ -276,6 +278,7 @@ async def test_check_token_returns_401_with_expired_token(
 @pytest.mark.parametrize(*DEFAULT_PARAMETERS)
 async def test_check_token_returns_401_with_malformed_token(
     async_client: AsyncClient,
+    settings: SettingsModel,
     role: UserRole,
 ):
     # Arrange
@@ -294,6 +297,7 @@ async def test_check_token_returns_401_with_malformed_token(
     )
     assert signin_resp.status_code == 200
     token = create_access_token(
+        settings=settings,
         id=signup_resp_model.id,
         login=signup_resp_model.login,
         role=role,
@@ -315,10 +319,12 @@ async def test_check_token_returns_401_with_malformed_token(
 @pytest.mark.parametrize(*DEFAULT_PARAMETERS)
 async def test_check_token_returns_401_with_unknown_id(
     async_client: AsyncClient,
+    settings: SettingsModel,
     role: UserRole,
 ):
     # Arrange
     token = create_access_token(
+        settings=settings,
         id=uuid4(),
         login="user123",
         role=role,
@@ -403,6 +409,7 @@ async def test_refresh_returns_401_with_reused_token(
 @pytest.mark.parametrize(*DEFAULT_PARAMETERS)
 async def test_refresh_returns_401_with_wrong_scope(
     async_client: AsyncClient,
+    settings: SettingsModel,
     role: UserRole,
 ):
     # Arrange

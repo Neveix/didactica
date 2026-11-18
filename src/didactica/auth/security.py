@@ -1,28 +1,44 @@
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 import jwt
+from fastapi import Depends
 from passlib.context import CryptContext
 from pydantic import BaseModel, ValidationError
 
+from didactica.auth.deps import Settings
+from didactica.config import SettingsModel
 from didactica.models import UserRole
 
-from ..config import settings
 
-pwd_context = CryptContext(
-    schemes=["bcrypt"],
-    deprecated="auto",
-    bcrypt__rounds=4,  # TODO: change to 12 in prod
-)
+def get_pwd_context(
+    settings: Settings,
+):
+    pwd_context = CryptContext(
+        schemes=["bcrypt"],
+        deprecated="auto",
+        bcrypt__rounds=settings.bcrypt_rounds,
+    )
+    return pwd_context
 
 
-def hash_password(password: str) -> str:
-    return pwd_context.hash(password)
+PwdContext = Annotated[CryptContext, Depends(get_pwd_context)]
 
 
-def verify_password(password: str, password_hash: str) -> bool:
-    return pwd_context.verify(password, password_hash)
+def hash_password(
+    crypt_context: CryptContext,
+    password: str,
+) -> str:
+    return crypt_context.hash(password)
+
+
+def verify_password(
+    crypt_context: CryptContext,
+    password: str,
+    password_hash: str,
+) -> bool:
+    return crypt_context.verify(password, password_hash)
 
 
 class AccessToken(BaseModel):
@@ -48,6 +64,7 @@ JWT_ALGORITHM = "HS256"
 
 
 def create_access_token(
+    settings: SettingsModel,
     id: UUID,
     login: str,
     role: UserRole,
@@ -71,7 +88,10 @@ def create_access_token(
     )
 
 
-def decode_access_token(token: str) -> AccessToken | None:
+def decode_access_token(
+    settings: SettingsModel,
+    token: str,
+) -> AccessToken | None:
     try:
         payload = jwt.decode(
             token,
@@ -84,7 +104,10 @@ def decode_access_token(token: str) -> AccessToken | None:
         return None
 
 
-def decode_refresh_token(token: str) -> RefreshToken | None:
+def decode_refresh_token(
+    settings: SettingsModel,
+    token: str,
+) -> RefreshToken | None:
     try:
         payload = jwt.decode(
             token,
@@ -98,6 +121,7 @@ def decode_refresh_token(token: str) -> RefreshToken | None:
 
 
 def create_refresh_token(
+    settings: SettingsModel,
     id: UUID,
     login: str,
     jti: UUID,
