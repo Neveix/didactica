@@ -2,13 +2,13 @@ from passlib.context import CryptContext
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from didactica.auth.deps import (
+    hash_password,
+    verify_password,
+)
 from didactica.auth.errors import (
     auth_error,
     login_taken_error,
-)
-from didactica.auth.security import (
-    hash_password,
-    verify_password,
 )
 from didactica.models import User, UserRole
 

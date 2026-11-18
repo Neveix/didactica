@@ -1,23 +1,22 @@
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from didactica.auth.deps import DbSession, Settings
-from didactica.auth.errors import (
-    forbidden_error,
-    invalid_token_error,
-)
-from didactica.auth.security import (
+from didactica.auth.deps import (
+    DbSession,
     PwdContext,
+    Settings,
     create_access_token,
     create_refresh_token,
-    decode_access_token,
     decode_refresh_token,
+    get_current_user,
+)
+from didactica.auth.errors import (
+    invalid_token_error,
 )
 from didactica.auth.service import (
     authenticate,
@@ -36,45 +35,6 @@ from .schemas import (
 )
 
 router = APIRouter(prefix="/api")
-
-security = HTTPBearer(auto_error=False)
-
-
-async def get_current_user(
-    credentials: Annotated[
-        HTTPAuthorizationCredentials | None, Depends(security)
-    ],
-    db: DbSession,
-    settings: Settings,
-) -> User:
-    if credentials is None:
-        raise invalid_token_error()
-
-    payload = decode_access_token(settings, credentials.credentials)
-    if payload is None:
-        raise invalid_token_error()
-
-    user = await db.get(User, UUID(payload.id))
-    if user is None:
-        raise invalid_token_error()
-
-    return user
-
-
-async def get_current_student(
-    user: Annotated[User, Depends(get_current_user)],
-) -> User:
-    if user.role != UserRole.STUDENT:
-        raise forbidden_error()
-    return user
-
-
-async def get_current_tutor(
-    user: Annotated[User, Depends(get_current_user)],
-) -> User:
-    if user.role != UserRole.TUTOR:
-        raise forbidden_error()
-    return user
 
 
 async def issue_refresh_token(

@@ -7,43 +7,23 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
+from didactica.auth.deps import JWT_ALGORITHM, create_access_token
 from didactica.auth.errors import ErrorCode
 from didactica.auth.router import DbSession
 from didactica.auth.schemas import SignupResponse
-from didactica.auth.security import JWT_ALGORITHM, create_access_token
 from didactica.config import SettingsModel
 from didactica.models import User, UserRole
 from tests.conftest import get_error_code
-
-URL_SIGNUP_TUTOR = "/api/signup/tutor"
-URL_SIGNUP_STUDENT = "/api/signup/student"
-
-URL_SIGNIN_TUTOR = "/api/signin/tutor"
-URL_SIGNIN_STUDENT = "/api/signin/student"
-
-URL_CHECK_TOKEN = "/api/me"
-
-URL_REFRESH_TOKEN = "/api/refresh"
-
-
-DICT_URL_SIGNUP = {
-    UserRole.STUDENT: URL_SIGNUP_STUDENT,
-    UserRole.TUTOR: URL_SIGNUP_TUTOR,
-}
-
-DICT_URL_SIGNIN = {
-    UserRole.STUDENT: URL_SIGNIN_STUDENT,
-    UserRole.TUTOR: URL_SIGNIN_TUTOR,
-}
-
-
-def get_url_signup(role: UserRole) -> str:
-    return DICT_URL_SIGNUP[role]
-
-
-def get_url_signin(role: UserRole) -> str:
-    return DICT_URL_SIGNIN[role]
-
+from tests.integration.auth.common import (
+    URL_CHECK_TOKEN,
+    URL_REFRESH_TOKEN,
+    URL_SIGNIN_STUDENT,
+    URL_SIGNIN_TUTOR,
+    URL_SIGNUP_STUDENT,
+    URL_SIGNUP_TUTOR,
+    get_url_signin,
+    get_url_signup,
+)
 
 DEFAULT_PARAMETERS = ("role", [(UserRole.STUDENT), (UserRole.TUTOR)])
 
