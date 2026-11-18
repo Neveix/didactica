@@ -1,7 +1,11 @@
+from collections.abc import AsyncGenerator
+from time import time
+
 import asyncpg
 import pytest
+import pytest_asyncio
 from httpx import ASGITransport, AsyncClient, Response
-from sqlalchemy import NullPool
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -41,28 +45,17 @@ async def _drop_test_db():
         await conn.close()
 
 
-async def _setup_tables(engine: AsyncEngine):
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
-
-async def _drop_tables(engine: AsyncEngine):
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
-
-
-@pytest.fixture
-async def test_engine():
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
+async def test_engine() -> AsyncGenerator[AsyncEngine]:
     engine = create_async_engine(
         settings.database_test_url,
         echo=False,
-        poolclass=NullPool,
     )
     yield engine
     await engine.dispose()
 
 
-@pytest.fixture
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def test_session_local(
     test_engine: AsyncEngine,
 ) -> async_sessionmaker[AsyncSession]:
@@ -71,19 +64,35 @@ async def test_session_local(
     )
 
 
-@pytest.fixture(autouse=True)
-async def setup_database(test_engine: AsyncEngine):
+@pytest_asyncio.fixture(scope="session", autouse=True, loop_scope="session")
+async def setup_database(
+    test_engine: AsyncEngine,
+) -> AsyncGenerator[None]:
     await _create_test_db()
-    await _setup_tables(test_engine)
+    async with test_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
     yield
-    await _drop_tables(test_engine)
+    async with test_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
     await _drop_test_db()
 
 
+@pytest_asyncio.fixture(autouse=True, loop_scope="session")
+async def clean_tables(
+    test_engine: AsyncEngine, setup_database
+) -> AsyncGenerator[None]:
+    table_names = ", ".join(
+        f'"{table.name}"' for table in Base.metadata.sorted_tables
+    )
+    async with test_engine.begin() as conn:
+        await conn.execute(
+            text(f"TRUNCATE TABLE {table_names} RESTART IDENTITY CASCADE")
+        )
+    yield
+
+
 @pytest.fixture(autouse=True)
-async def override_get_db(
-    test_session_local: async_sessionmaker[AsyncSession],
-):
+def override_get_db(test_session_local: async_sessionmaker[AsyncSession]):
     async def _override():
         async with test_session_local() as session:
             yield session
@@ -93,27 +102,21 @@ async def override_get_db(
     app.dependency_overrides.pop(get_db, None)
 
 
-@pytest.fixture
-async def db_session(test_session_local: async_sessionmaker[AsyncSession]):
+@pytest_asyncio.fixture(loop_scope="session")
+async def db_session(
+    test_session_local: async_sessionmaker[AsyncSession],
+) -> AsyncGenerator[AsyncSession]:
     async with test_session_local() as session:
         yield session
 
 
-@pytest.fixture
-async def async_client():
+@pytest_asyncio.fixture(loop_scope="session")
+async def async_client() -> AsyncGenerator[AsyncClient]:
     transport = ASGITransport(app=app)
     async with AsyncClient(
         transport=transport, base_url="http://test"
     ) as client:
         yield client
-
-
-@pytest.fixture(autouse=True)
-async def clean_tables(test_engine: AsyncEngine, setup_database):
-    async with test_engine.begin() as conn:
-        for table in reversed(Base.metadata.sorted_tables):
-            await conn.execute(table.delete())
-    yield
 
 
 def get_error_code(resp: Response) -> str:

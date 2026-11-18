@@ -10,7 +10,11 @@ from didactica.models import UserRole
 
 from ..config import settings
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+pwd_context = CryptContext(
+    schemes=["bcrypt"],
+    deprecated="auto",
+    bcrypt__rounds=4,  # TODO: change to 12 in prod
+)
 
 
 def hash_password(password: str) -> str:
