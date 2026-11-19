@@ -1,0 +1,160 @@
+from typing import Any
+
+from httpx import AsyncClient
+from sqlalchemy import select
+
+from didactica.auth.deps import DbSession
+from didactica.chat.schemas import SendMessageRequest, SendMessageResponse
+from didactica.models import MessageDB
+from tests.integration.common import URL_SEND_MESSAGE, register_user
+
+
+async def test_send_returns_401_without_headers(
+    async_client: AsyncClient,
+):
+    # Arrange
+    url = URL_SEND_MESSAGE
+    payload = {"text": "some text"}
+
+    # Act
+    resp = await async_client.post(
+        url,
+        json=payload,
+    )
+
+    # Assert
+    assert resp.status_code == 401
+
+
+async def test_send_returns_201_with_valid_data(
+    async_client: AsyncClient,
+):
+    # Arrange
+    url = URL_SEND_MESSAGE
+    recipient_login = "recipient_login"
+    register_sender_resp = await register_user(
+        async_client,
+    )
+    await register_user(
+        async_client,
+        login=recipient_login,
+    )
+    payload = SendMessageRequest(
+        text="some text",
+        recipient_login=recipient_login,
+    )
+
+    # Act
+    resp = await async_client.post(
+        url,
+        json=payload.model_dump(),
+        headers={
+            "Authorization": f"Bearer {register_sender_resp.access_token}"
+        },
+    )
+
+    # Assert
+    assert resp.status_code == 201
+    body: dict[str, Any] = resp.json()
+    assert "id" in body
+    assert "text" in body
+
+
+async def test_send_persists_message_in_db(
+    async_client: AsyncClient,
+    db_session: DbSession,
+):
+    # Arrange
+    url = URL_SEND_MESSAGE
+    recipient_login = "recipient_login"
+    register_sender_resp = await register_user(
+        async_client,
+    )
+    await register_user(
+        async_client,
+        login=recipient_login,
+    )
+    payload = SendMessageRequest(
+        text="some text",
+        recipient_login=recipient_login,
+    )
+
+    # Act
+    resp = await async_client.post(
+        url,
+        json=payload.model_dump(),
+        headers={
+            "Authorization": f"Bearer {register_sender_resp.access_token}"
+        },
+    )
+
+    # Assert
+    assert resp.status_code == 201
+    message = SendMessageResponse.model_validate(resp.json())
+    message_db = await db_session.scalar(
+        select(MessageDB).where(MessageDB.id == message.id)
+    )
+    assert message_db
+
+
+async def test_send_returns_404_with_unknown_recipient(
+    async_client: AsyncClient,
+):
+    # Arrange
+    url = URL_SEND_MESSAGE
+    recipient_login = "recipient_login"
+    register_sender_resp = await register_user(
+        async_client,
+    )
+    payload = SendMessageRequest(
+        text="some text",
+        recipient_login=recipient_login,
+    )
+
+    # Act
+    resp = await async_client.post(
+        url,
+        json=payload.model_dump(),
+        headers={
+            "Authorization": f"Bearer {register_sender_resp.access_token}"
+        },
+    )
+
+    # Assert
+    assert resp.status_code == 404
+
+
+async def test_send_ignores_sender_login_in_body(
+    async_client: AsyncClient,
+    db_session: DbSession,
+):
+    # Arrange
+    url = URL_SEND_MESSAGE
+    recipient_login = "recipient_login"
+    fake_login = "fake_login"
+    register_sender_resp = await register_user(
+        async_client,
+    )
+    await register_user(
+        async_client,
+        login=recipient_login,
+    )
+    payload = SendMessageRequest(
+        text="some text",
+        recipient_login=recipient_login,
+    ).model_dump()
+    payload["sender_login"] = fake_login
+
+    # Act
+    resp = await async_client.post(
+        url,
+        json=payload,
+        headers={
+            "Authorization": f"Bearer {register_sender_resp.access_token}"
+        },
+    )
+
+    # Assert
+    assert resp.status_code == 201
+    resp = SendMessageResponse.model_validate(resp.json())
+    assert resp.sender_login != fake_login

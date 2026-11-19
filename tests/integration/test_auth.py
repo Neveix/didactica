@@ -12,9 +12,9 @@ from didactica.auth.errors import ErrorCode
 from didactica.auth.router import DbSession
 from didactica.auth.schemas import SignupResponse
 from didactica.config import SettingsModel
-from didactica.models import User, UserRole
+from didactica.models import UserDB, UserRole
 from tests.conftest import get_error_code
-from tests.integration.auth.common import (
+from tests.integration.common import (
     URL_CHECK_TOKEN,
     URL_REFRESH_TOKEN,
     URL_SIGNIN_STUDENT,
@@ -82,7 +82,7 @@ async def test_signup_dont_save_plain_password(
     # Assert
     assert resp1.status_code == 201
     password_hash = await db_session.scalar(
-        select(User.password_hash).where(User.login == payload["login"])
+        select(UserDB.password_hash).where(UserDB.login == payload["login"])
     )
     assert password_hash != payload["password"]
 
@@ -207,7 +207,8 @@ async def test_check_token_returns_200_with_valid_token(
 
     # Act
     resp = await async_client.get(
-        URL_CHECK_TOKEN, headers={"Authorization": f"Bearer {token}"}
+        URL_CHECK_TOKEN,
+        headers={"Authorization": f"Bearer {token}"},
     )
 
     # Assert
@@ -247,7 +248,8 @@ async def test_check_token_returns_401_with_expired_token(
     )
     # Act
     resp = await async_client.get(
-        URL_CHECK_TOKEN, headers={"Authorization": f"Bearer {token}"}
+        URL_CHECK_TOKEN,
+        headers={"Authorization": f"Bearer {token}"},
     )
 
     # Assert
@@ -288,7 +290,8 @@ async def test_check_token_returns_401_with_malformed_token(
 
     # Act
     resp = await async_client.get(
-        URL_CHECK_TOKEN, headers={"Authorization": f"Bearer {token}"}
+        URL_CHECK_TOKEN,
+        headers={"Authorization": f"Bearer {token}"},
     )
 
     # Assert
@@ -311,7 +314,8 @@ async def test_check_token_returns_401_with_unknown_id(
     )
     # Act
     resp = await async_client.get(
-        URL_CHECK_TOKEN, headers={"Authorization": f"Bearer {token}"}
+        URL_CHECK_TOKEN,
+        headers={"Authorization": f"Bearer {token}"},
     )
 
     # Assert
@@ -337,7 +341,8 @@ async def test_refresh_returns_200_with_valid_token(
 
     # Act
     resp = await async_client.post(
-        URL_REFRESH_TOKEN, json={"refresh_token": refresh_token}
+        URL_REFRESH_TOKEN,
+        json={"refresh_token": refresh_token},
     )
 
     # Assert

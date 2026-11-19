@@ -10,7 +10,7 @@ from didactica.auth.errors import (
     auth_error,
     login_taken_error,
 )
-from didactica.models import User, UserRole
+from didactica.models import UserDB, UserRole
 
 from .schemas import (
     SigninRequest,
@@ -23,12 +23,12 @@ async def signup(
     db: AsyncSession,
     role: UserRole,
     crypt_context: CryptContext,
-) -> User:
-    existing = await db.scalar(select(User).where(User.login == r.login))
+) -> UserDB:
+    existing = await db.scalar(select(UserDB).where(UserDB.login == r.login))
     if existing is not None:
         raise login_taken_error()
 
-    user = User(
+    user = UserDB(
         login=r.login,
         password_hash=hash_password(crypt_context, r.password),
         role=role,
@@ -45,9 +45,9 @@ async def authenticate(
     db: AsyncSession,
     role: UserRole,
     crypt_context: CryptContext,
-) -> User:
-    user: User | None = await db.scalar(
-        select(User).where(User.login == r.login, User.role == role)
+) -> UserDB:
+    user: UserDB | None = await db.scalar(
+        select(UserDB).where(UserDB.login == r.login, UserDB.role == role)
     )
     if user is None:
         raise auth_error()

@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import (
 
 from didactica.auth.errors import forbidden_error, invalid_token_error
 from didactica.config import SettingsModel, get_settings
-from didactica.models import User, UserRole
+from didactica.models import UserDB, UserRole
 
 # ---
 
@@ -216,7 +216,7 @@ async def get_current_user(
     ],
     db: DbSession,
     settings: Settings,
-) -> User:
+) -> UserDB:
     if credentials is None:
         raise invalid_token_error()
 
@@ -224,24 +224,33 @@ async def get_current_user(
     if payload is None:
         raise invalid_token_error()
 
-    user = await db.get(User, UUID(payload.id))
+    user = await db.get(UserDB, UUID(payload.id))
     if user is None:
         raise invalid_token_error()
 
     return user
 
 
+UserDep = Annotated[UserDB, Depends(get_current_user)]
+
+
 async def get_current_student(
-    user: Annotated[User, Depends(get_current_user)],
-) -> User:
+    user: UserDep,
+) -> UserDB:
     if user.role != UserRole.STUDENT:
         raise forbidden_error()
     return user
 
 
+StudentDep = Annotated[UserDB, Depends(get_current_student)]
+
+
 async def get_current_tutor(
-    user: Annotated[User, Depends(get_current_user)],
-) -> User:
+    user: UserDep,
+) -> UserDB:
     if user.role != UserRole.TUTOR:
         raise forbidden_error()
     return user
+
+
+TutorDep = Annotated[UserDB, Depends(get_current_tutor)]

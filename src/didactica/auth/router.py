@@ -1,8 +1,7 @@
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,10 +9,10 @@ from didactica.auth.deps import (
     DbSession,
     PwdContext,
     Settings,
+    UserDep,
     create_access_token,
     create_refresh_token,
     decode_refresh_token,
-    get_current_user,
 )
 from didactica.auth.errors import (
     invalid_token_error,
@@ -22,7 +21,7 @@ from didactica.auth.service import (
     authenticate,
     signup,
 )
-from didactica.models import RefreshTokenDB, User, UserRole
+from didactica.models import RefreshTokenDB, UserDB, UserRole
 
 from .schemas import (
     MeResponse,
@@ -39,7 +38,7 @@ router = APIRouter(prefix="/api")
 
 async def issue_refresh_token(
     db: AsyncSession,
-    user: User,
+    user: UserDB,
     settings: Settings,
 ) -> str:
     "Needs await db.commit() after use"
@@ -51,7 +50,6 @@ async def issue_refresh_token(
         RefreshTokenDB(
             jti=jti,
             user_id=user.id,
-            role=user.role,
             expires_at=expires_at,
             created_at=now,
         )
@@ -106,7 +104,7 @@ async def signup_tutor(
 
 async def create_signin_response(
     db: AsyncSession,
-    user: User,
+    user: UserDB,
     settings: Settings,
 ) -> SigninResponse:
     refresh_token = await issue_refresh_token(
@@ -171,7 +169,7 @@ async def signin_tutor(
 @router.get("/me", status_code=200, response_model=MeResponse)
 async def check_token_student(
     db: DbSession,
-    user: Annotated[User, Depends(get_current_user)],
+    user: UserDep,
 ) -> MeResponse:
     return MeResponse(
         id=user.id,
@@ -209,7 +207,7 @@ async def refresh_token(
     if now >= record.expires_at:
         raise invalid_token_error()
 
-    user = await db.scalar(select(User).where(User.id == record.user_id))
+    user = await db.scalar(select(UserDB).where(UserDB.id == record.user_id))
     if not user:
         raise invalid_token_error()
 
