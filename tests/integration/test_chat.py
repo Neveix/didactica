@@ -205,7 +205,7 @@ async def test_get_returns_401_with_no_headers(
     assert resp.status_code == 401
 
 
-async def test_get_returns_200_with_messages(
+async def test_get_returns_200_with_messages_desc(
     async_client: AsyncClient,
 ):
     # Arrange
@@ -248,7 +248,7 @@ async def test_get_returns_200_with_messages(
         assert msg.text == str(message_count - i - 1)
 
 
-async def test_get_returns_200_with_offset(
+async def test_get_returns_200_with_before_id(
     async_client: AsyncClient,
 ):
     # Arrange
@@ -280,7 +280,7 @@ async def test_get_returns_200_with_offset(
     assert len(body.messages) == message_count - 1
 
 
-async def test_get_returns_200_with_offset_and_limit(
+async def test_get_returns_200_with_before_id_and_limit(
     async_client: AsyncClient,
 ):
     # Arrange
