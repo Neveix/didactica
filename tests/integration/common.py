@@ -18,6 +18,7 @@ URL_REFRESH_TOKEN = "/api/refresh"
 
 
 URL_SEND_MESSAGE = "/api/messages"
+URL_GET_MESSAGES = "/api/messages/"
 
 DICT_URL_SIGNUP = {
     UserRole.STUDENT: URL_SIGNUP_STUDENT,

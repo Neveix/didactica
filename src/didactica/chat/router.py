@@ -1,11 +1,18 @@
 from datetime import UTC, datetime
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from sqlalchemy import select
 
 from didactica.auth.deps import DbSession, UserDep
 from didactica.chat.errors import unknown_recipient
-from didactica.chat.schemas import SendMessageRequest, SendMessageResponse
+from didactica.chat.schemas import (
+    GetMessagesParams,
+    GetMessagesResponse,
+    Message,
+    SendMessageRequest,
+    SendMessageResponse,
+)
 from didactica.models import MessageDB, UserDB
 
 router = APIRouter(prefix="/api")
@@ -35,9 +42,24 @@ async def send_message(
     await db.refresh(msg)
 
     return SendMessageResponse(
-        id=msg.id,
-        text=r.text,
-        sender_login=user.login,
-        recipient_login=recipient.login,
-        created_at=msg.created_at,
+        message=Message(
+            id=msg.id,
+            text=r.text,
+            sender_login=user.login,
+            recipient_login=recipient.login,
+            created_at=msg.created_at,
+        )
     )
+
+
+@router.get(
+    "/messages/{login}", status_code=200, response_model=GetMessagesResponse
+)
+async def get_messages(
+    login: str,
+    params: Annotated[GetMessagesParams, Query()],
+    db: DbSession,
+    user: UserDep,
+) -> GetMessagesResponse:
+
+    return GetMessagesResponse(messages=[])

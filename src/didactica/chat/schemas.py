@@ -11,9 +11,22 @@ class SendMessageRequest(BaseModel):
     model_config = {"extra": "forbid"}
 
 
-class SendMessageResponse(BaseModel):
+class Message(BaseModel):
     id: UUID
     text: str
     sender_login: str
     recipient_login: str
     created_at: datetime
+
+
+class SendMessageResponse(BaseModel):
+    message: Message
+
+
+class GetMessagesParams(BaseModel):
+    limit: int = 20
+    offset: int = 0
+
+
+class GetMessagesResponse(BaseModel):
+    messages: list[Message]
