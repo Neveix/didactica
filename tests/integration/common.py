@@ -1,6 +1,9 @@
+from dataclasses import dataclass
+from uuid import UUID
+
 from httpx import AsyncClient
 
-from didactica.auth.schemas import SigninResponse
+from didactica.auth.schemas import SigninResponse, SignupResponse
 from didactica.models import UserRole
 
 URL_SIGNUP_TUTOR = "/api/signup/tutor"
@@ -35,6 +38,14 @@ def get_url_signin(role: UserRole) -> str:
     return DICT_URL_SIGNIN[role]
 
 
+@dataclass
+class RegisterResponse:
+    id: UUID
+    login: str
+    access_token: str
+    refresh_token: str
+
+
 async def register_user(
     async_client: AsyncClient,
     *,
@@ -48,9 +59,16 @@ async def register_user(
         url_signup, json={"login": login, "password": password}
     )
     assert signup_resp.status_code == 201
+    signup_resp_model = SignupResponse.model_validate(signup_resp.json())
 
     signin_resp = await async_client.post(
         url_signin, json={"login": login, "password": password}
     )
     assert signin_resp.status_code == 200
-    return SigninResponse.model_validate(signin_resp.json())
+    signin_resp_model = SigninResponse.model_validate(signin_resp.json())
+    return RegisterResponse(
+        id=signup_resp_model.id,
+        login=signup_resp_model.login,
+        access_token=signin_resp_model.access_token,
+        refresh_token=signin_resp_model.refresh_token,
+    )

@@ -17,25 +17,27 @@ async def send_message(
     db: DbSession,
     user: UserDep,
 ) -> SendMessageResponse:
-    recipient_id = await db.scalar(
-        select(UserDB.id).where(UserDB.login == r.recipient_login)
+    recipient = await db.scalar(
+        select(UserDB).where(UserDB.login == r.recipient_login)
     )
-    if recipient_id is None:
+    if recipient is None:
         raise unknown_recipient()
 
     now = datetime.now(UTC)
     msg = MessageDB(
         sender_id=user.id,
-        recipient_id=recipient_id,
+        recipient_id=recipient.id,
         text=r.text,
         created_at=now,
     )
     db.add(msg)
     await db.commit()
+    await db.refresh(msg)
 
     return SendMessageResponse(
         id=msg.id,
         text=r.text,
         sender_login=user.login,
-        recipient_login=r.recipient_login,
+        recipient_login=recipient.login,
+        created_at=msg.created_at,
     )

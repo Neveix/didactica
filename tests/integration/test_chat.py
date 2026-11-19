@@ -1,5 +1,3 @@
-from typing import Any
-
 from httpx import AsyncClient
 from sqlalchemy import select
 
@@ -35,7 +33,7 @@ async def test_send_returns_201_with_valid_data(
     register_sender_resp = await register_user(
         async_client,
     )
-    await register_user(
+    register_recipient_resp = await register_user(
         async_client,
         login=recipient_login,
     )
@@ -55,9 +53,9 @@ async def test_send_returns_201_with_valid_data(
 
     # Assert
     assert resp.status_code == 201
-    body: dict[str, Any] = resp.json()
-    assert "id" in body
-    assert "text" in body
+    body = SendMessageResponse.model_validate(resp.json())
+    assert body.sender_login == register_sender_resp.login
+    assert body.recipient_login == register_recipient_resp.login
 
 
 async def test_send_persists_message_in_db(
@@ -70,7 +68,7 @@ async def test_send_persists_message_in_db(
     register_sender_resp = await register_user(
         async_client,
     )
-    await register_user(
+    register_recipient_resp = await register_user(
         async_client,
         login=recipient_login,
     )
@@ -95,6 +93,9 @@ async def test_send_persists_message_in_db(
         select(MessageDB).where(MessageDB.id == message.id)
     )
     assert message_db
+    assert message_db.text == "some text"
+    assert message_db.sender_id == register_sender_resp.id
+    assert message_db.recipient_id == register_recipient_resp.id
 
 
 async def test_send_returns_404_with_unknown_recipient(
@@ -124,9 +125,8 @@ async def test_send_returns_404_with_unknown_recipient(
     assert resp.status_code == 404
 
 
-async def test_send_ignores_sender_login_in_body(
+async def test_send_returns_422_with_sender_login_in_body(
     async_client: AsyncClient,
-    db_session: DbSession,
 ):
     # Arrange
     url = URL_SEND_MESSAGE
@@ -155,6 +155,4 @@ async def test_send_ignores_sender_login_in_body(
     )
 
     # Assert
-    assert resp.status_code == 201
-    resp = SendMessageResponse.model_validate(resp.json())
-    assert resp.sender_login != fake_login
+    assert resp.status_code == 422
