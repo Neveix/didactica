@@ -5,6 +5,7 @@ from didactica.auth.deps import DbSession
 from didactica.chat.schemas import (
     GetMessagesParams,
     GetMessagesResponse,
+    Message,
     SendMessageRequest,
     SendMessageResponse,
 )
@@ -13,6 +14,7 @@ from tests.integration.common import (
     URL_GET_MESSAGES,
     URL_SEND_MESSAGE,
     register_user,
+    send_message,
 )
 
 
@@ -162,7 +164,7 @@ async def test_send_returns_422_with_sender_login_in_body(
     assert resp.status_code == 422
 
 
-async def test_get_returns_200_get_no_messages(
+async def test_get_returns_200_without_messages(
     async_client: AsyncClient,
 ):
     # Arrange
@@ -174,12 +176,12 @@ async def test_get_returns_200_get_no_messages(
     # Act
     resp = await async_client.get(
         url + recipient.login,
-        params=params.model_dump(),
+        params=params.model_dump(exclude_none=True),
         headers={"Authorization": f"Bearer {sender.access_token}"},
     )
 
     # Assert
-    assert resp.status_code == 200
+    assert resp.status_code == 200, (resp.content, params.model_dump())
     body = GetMessagesResponse.model_validate(resp.json())
     assert body.messages == []
 
@@ -189,9 +191,81 @@ async def test_get_returns_401_with_no_headers(
 ):
     # Arrange
     url = URL_GET_MESSAGES
-    sender = await register_user(async_client, login="sender")
+    _ = await register_user(async_client, login="sender")
     recipient = await register_user(async_client, login="recipient")
     params = GetMessagesParams()
+
+    # Act
+    resp = await async_client.get(
+        url + recipient.login,
+        params=params.model_dump(),
+    )
+
+    # Assert
+    assert resp.status_code == 401
+
+
+async def test_get_returns_200_with_messages(
+    async_client: AsyncClient,
+):
+    # Arrange
+    url = URL_GET_MESSAGES
+    user1 = await register_user(async_client, login="user1")
+    user2 = await register_user(async_client, login="user2")
+    message_count = 5
+    for i in range(message_count):
+        if i % 2 == 0:
+            await send_message(
+                async_client,
+                text=str(i),
+                sender_access_token=user1.access_token,
+                sender_login=user1.login,
+                recipient_login=user2.login,
+            )
+        else:
+            await send_message(
+                async_client,
+                text=str(i),
+                sender_access_token=user2.access_token,
+                sender_login=user2.login,
+                recipient_login=user1.login,
+            )
+
+    params = GetMessagesParams()
+
+    # Act
+    resp = await async_client.get(
+        url + user2.login,
+        params=params.model_dump(exclude_none=True),
+        headers={"Authorization": f"Bearer {user1.access_token}"},
+    )
+
+    # Assert
+    assert resp.status_code == 200, resp.content
+    body = GetMessagesResponse.model_validate(resp.json())
+    assert len(body.messages) == message_count
+    for i, msg in enumerate(body.messages):
+        assert msg.text == str(message_count - i - 1)
+
+
+async def test_get_returns_200_with_offset(
+    async_client: AsyncClient,
+):
+    # Arrange
+    url = URL_GET_MESSAGES
+    sender = await register_user(async_client, login="sender")
+    recipient = await register_user(async_client, login="recipient")
+    message_count = 5
+    last_msg: Message | None = None
+    for i in range(message_count):
+        last_msg = await send_message(
+            async_client,
+            sender_access_token=sender.access_token,
+            sender_login=sender.login,
+            recipient_login=recipient.login,
+        )
+    assert last_msg
+    params = GetMessagesParams(before_id=last_msg.id)
 
     # Act
     resp = await async_client.get(
@@ -203,4 +277,38 @@ async def test_get_returns_401_with_no_headers(
     # Assert
     assert resp.status_code == 200
     body = GetMessagesResponse.model_validate(resp.json())
-    assert body.messages == []
+    assert len(body.messages) == message_count - 1
+
+
+async def test_get_returns_200_with_offset_and_limit(
+    async_client: AsyncClient,
+):
+    # Arrange
+    url = URL_GET_MESSAGES
+    sender = await register_user(async_client, login="sender")
+    recipient = await register_user(async_client, login="recipient")
+    message_count = 5
+    before_msg: Message | None = None
+    for i in range(message_count):
+        cur_msg = await send_message(
+            async_client,
+            sender_access_token=sender.access_token,
+            sender_login=sender.login,
+            recipient_login=recipient.login,
+        )
+        if i == 2:
+            before_msg = cur_msg
+    assert before_msg
+    params = GetMessagesParams(before_id=before_msg.id)
+
+    # Act
+    resp = await async_client.get(
+        url + recipient.login,
+        params=params.model_dump(),
+        headers={"Authorization": f"Bearer {sender.access_token}"},
+    )
+
+    # Assert
+    assert resp.status_code == 200
+    body = GetMessagesResponse.model_validate(resp.json())
+    assert len(body.messages) == 2

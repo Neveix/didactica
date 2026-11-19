@@ -4,6 +4,7 @@ from uuid import UUID
 from httpx import AsyncClient
 
 from didactica.auth.schemas import SigninResponse, SignupResponse
+from didactica.chat.schemas import SendMessageRequest, SendMessageResponse
 from didactica.models import UserRole
 
 URL_SIGNUP_TUTOR = "/api/signup/tutor"
@@ -73,3 +74,34 @@ async def register_user(
         access_token=signin_resp_model.access_token,
         refresh_token=signin_resp_model.refresh_token,
     )
+
+
+async def send_message(
+    async_client: AsyncClient,
+    *,
+    sender_access_token: str,
+    text: str = "some text",
+    sender_login: str = "user1",
+    recipient_login: str = "user2",
+):
+    # Arrange
+    url = URL_SEND_MESSAGE
+    payload = SendMessageRequest(
+        text=text,
+        recipient_login=recipient_login,
+    )
+
+    # Act
+    resp = await async_client.post(
+        url,
+        json=payload.model_dump(),
+        headers={"Authorization": f"Bearer {sender_access_token}"},
+    )
+
+    # Assert
+    assert resp.status_code == 201
+    message = SendMessageResponse.model_validate(resp.json()).message
+    assert message.sender_login == sender_login
+    assert message.recipient_login == recipient_login
+
+    return message

@@ -2,10 +2,15 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select, tuple_
+from sqlalchemy.orm import aliased
 
 from didactica.auth.deps import DbSession, UserDep
-from didactica.chat.errors import unknown_recipient
+from didactica.chat.errors import (
+    invalid_before_id,
+    unknown_recipient,
+    user_not_found,
+)
 from didactica.chat.schemas import (
     GetMessagesParams,
     GetMessagesResponse,
@@ -61,5 +66,63 @@ async def get_messages(
     db: DbSession,
     user: UserDep,
 ) -> GetMessagesResponse:
+    recipient = await db.scalar(select(UserDB).where(UserDB.login == login))
+    if recipient is None:
+        raise user_not_found()
 
-    return GetMessagesResponse(messages=[])
+    sender = aliased(UserDB)
+    receiver = aliased(UserDB)
+
+    stmt = (
+        select(
+            MessageDB.id,
+            MessageDB.text,
+            MessageDB.created_at,
+            sender.login.label("sender_login"),
+            receiver.login.label("recipient_login"),
+        )
+        .join(sender, MessageDB.sender_id == sender.id, isouter=True)
+        .join(receiver, MessageDB.recipient_id == receiver.id, isouter=True)
+        .where(
+            or_(
+                and_(
+                    MessageDB.sender_id == user.id,
+                    MessageDB.recipient_id == recipient.id,
+                ),
+                and_(
+                    MessageDB.sender_id == recipient.id,
+                    MessageDB.recipient_id == user.id,
+                ),
+            ),
+            MessageDB.deleted_at.is_(None),
+        )
+    )
+
+    if params.before_id is not None:
+        before_msg = await db.scalar(
+            select(MessageDB).where(MessageDB.id == params.before_id)
+        )
+        if before_msg is None:
+            raise invalid_before_id()
+        stmt = stmt.where(
+            tuple_(MessageDB.created_at, MessageDB.id)
+            < tuple_(before_msg.created_at, before_msg.id)
+        )
+
+    stmt = stmt.order_by(
+        MessageDB.created_at.desc(), MessageDB.id.desc()
+    ).limit(params.limit)
+
+    rows = (await db.execute(stmt)).all()
+    return GetMessagesResponse(
+        messages=[
+            Message(
+                id=msg[0],
+                text=msg[1],
+                created_at=msg[2],
+                sender_login=msg[3],
+                recipient_login=msg[4],
+            )
+            for msg in rows
+        ]
+    )

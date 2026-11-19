@@ -24,8 +24,8 @@ class SendMessageResponse(BaseModel):
 
 
 class GetMessagesParams(BaseModel):
-    limit: int = 20
-    offset: int = 0
+    limit: int = Field(default=20, ge=1, le=100)
+    before_id: UUID | None = Field(default=None)
 
 
 class GetMessagesResponse(BaseModel):
