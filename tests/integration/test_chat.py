@@ -1,7 +1,10 @@
+from uuid import uuid4
+
 from httpx import AsyncClient
 from sqlalchemy import select
 
 from didactica.auth.deps import DbSession
+from didactica.chat.errors import ErrorCode
 from didactica.chat.schemas import (
     GetMessagesParams,
     GetMessagesResponse,
@@ -10,6 +13,7 @@ from didactica.chat.schemas import (
     SendMessageResponse,
 )
 from didactica.models import MessageDB
+from tests.conftest import get_error_code
 from tests.integration.common import (
     URL_GET_MESSAGES,
     URL_SEND_MESSAGE,
@@ -244,8 +248,14 @@ async def test_get_returns_200_with_messages_desc(
     assert resp.status_code == 200, resp.content
     body = GetMessagesResponse.model_validate(resp.json())
     assert len(body.messages) == message_count
+
     for i, msg in enumerate(body.messages):
-        assert msg.text == str(message_count - i - 1)
+        expected_text = str(message_count - i - 1)
+        assert msg.text == expected_text
+        expected_sender = user1 if int(expected_text) % 2 == 0 else user2
+        expected_recipient = user2 if int(expected_text) % 2 == 0 else user1
+        assert msg.sender_login == expected_sender.login
+        assert msg.recipient_login == expected_recipient.login
 
 
 async def test_get_returns_200_with_before_id(
@@ -280,7 +290,7 @@ async def test_get_returns_200_with_before_id(
     assert len(body.messages) == message_count - 1
 
 
-async def test_get_returns_200_with_before_id_and_limit(
+async def test_get_returns_200_with_before_id_only(
     async_client: AsyncClient,
 ):
     # Arrange
@@ -312,3 +322,37 @@ async def test_get_returns_200_with_before_id_and_limit(
     assert resp.status_code == 200
     body = GetMessagesResponse.model_validate(resp.json())
     assert len(body.messages) == 2
+
+
+async def test_get_does_not_show_other_users_messages(async_client):
+    # Arrange
+    user1 = await register_user(async_client, login="user1")
+    user2 = await register_user(async_client, login="user2")
+    user3 = await register_user(async_client, login="user3")
+    await send_message(
+        async_client,
+        text="secret",
+        sender_access_token=user1.access_token,
+        sender_login=user1.login,
+        recipient_login=user2.login,
+    )
+    # Act
+    resp = await async_client.get(
+        URL_GET_MESSAGES + user1.login,
+        headers={"Authorization": f"Bearer {user3.access_token}"},
+    )
+    # Assert
+    assert resp.status_code == 200
+
+
+async def test_get_returns_400_with_invalid_before_id(async_client):
+    sender = await register_user(async_client, login="sender")
+    recipient = await register_user(async_client, login="recipient")
+    params = GetMessagesParams(before_id=uuid4())
+    resp = await async_client.get(
+        URL_GET_MESSAGES + recipient.login,
+        params=params.model_dump(),
+        headers={"Authorization": f"Bearer {sender.access_token}"},
+    )
+    assert resp.status_code == 400
+    assert get_error_code(resp) == ErrorCode.INVALID_BEFORE_ID
