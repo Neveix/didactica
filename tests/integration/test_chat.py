@@ -273,7 +273,7 @@ async def test_get_returns_200_with_before_id(
     recipient = await register_user(async_client, login="recipient")
     message_count = 5
     last_msg: Message | None = None
-    for i in range(message_count):
+    for _ in range(message_count):
         last_msg = await send_message(
             async_client,
             sender_access_token=sender.access_token,
