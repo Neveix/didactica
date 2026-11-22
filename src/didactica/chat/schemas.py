@@ -30,3 +30,8 @@ class GetMessagesParams(BaseModel):
 
 class GetMessagesResponse(BaseModel):
     messages: list[Message]
+
+
+class DeleteMessageResponse(BaseModel):
+    id: UUID
+    deleted_at: datetime

@@ -1,17 +1,20 @@
 from datetime import UTC, datetime
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Query
-from sqlalchemy import and_, or_, select, tuple_
+from sqlalchemy import and_, or_, select, tuple_, update
 from sqlalchemy.orm import aliased
 
 from didactica.auth.deps import DbSession, UserDep
 from didactica.chat.errors import (
     invalid_before_id,
+    unknown_message,
     unknown_recipient,
     user_not_found,
 )
 from didactica.chat.schemas import (
+    DeleteMessageResponse,
     GetMessagesParams,
     GetMessagesResponse,
     Message,
@@ -125,4 +128,36 @@ async def get_messages(
             )
             for msg in rows
         ]
+    )
+
+
+@router.delete(
+    "/messages/{message_id}",
+    status_code=200,
+    response_model=DeleteMessageResponse,
+)
+async def delete_message(
+    message_id: UUID,
+    db: DbSession,
+    user: UserDep,
+) -> DeleteMessageResponse:
+    now = datetime.now(UTC)
+    stmt = (
+        update(MessageDB)
+        .where(
+            MessageDB.id == message_id,
+            MessageDB.sender_id == user.id,
+            MessageDB.deleted_at.is_(None),
+        )
+        .values(deleted_at=now)
+    )
+    result = await db.execute(stmt)
+    if not result.merge().rowcount:
+        raise unknown_message()
+
+    await db.commit()
+
+    return DeleteMessageResponse(
+        id=message_id,
+        deleted_at=now,
     )

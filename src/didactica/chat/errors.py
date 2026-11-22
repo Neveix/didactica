@@ -7,6 +7,7 @@ class ErrorCode(StrEnum):
     UNKNOWN_RECIPIENT = "ERR_UNKNOWN_RECIPIENT"
     USER_NOT_FOUND = "ERR_USER_NOT_FOUND"
     INVALID_BEFORE_ID = "ERR_INVALID_BEFORE_ID"
+    UNKNOWN_MESSAGE = "UNKNOWN_MESSAGE"
 
 
 def unknown_recipient() -> HTTPException:
@@ -35,5 +36,15 @@ def invalid_before_id() -> HTTPException:
         detail={
             "code": ErrorCode.INVALID_BEFORE_ID,
             "message": "Invalid before ID",
+        },
+    )
+
+
+def unknown_message() -> HTTPException:
+    return HTTPException(
+        status_code=404,
+        detail={
+            "code": ErrorCode.UNKNOWN_MESSAGE,
+            "message": "Unknown Message",
         },
     )
