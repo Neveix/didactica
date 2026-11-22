@@ -31,7 +31,7 @@ def user_not_found() -> HTTPException:
 
 def invalid_before_id() -> HTTPException:
     return HTTPException(
-        status_code=404,
+        status_code=400,
         detail={
             "code": ErrorCode.INVALID_BEFORE_ID,
             "message": "Invalid before ID",

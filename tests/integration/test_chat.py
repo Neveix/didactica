@@ -343,6 +343,7 @@ async def test_get_does_not_show_other_users_messages(async_client):
     )
     # Assert
     assert resp.status_code == 200
+    assert resp.json()["messages"] == []
 
 
 async def test_get_returns_400_with_invalid_before_id(async_client):
