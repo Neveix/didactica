@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
@@ -13,6 +14,7 @@ from sqlalchemy import and_, or_, select, tuple_, update
 from sqlalchemy.orm import aliased
 
 from didactica.auth.deps import DbSession, Settings, UserDep, check_credentials
+from didactica.chat.deps import ConnectionManagerDep
 from didactica.chat.errors import (
     invalid_before_id,
     unknown_message,
@@ -26,11 +28,14 @@ from didactica.chat.schemas import (
     Message,
     SendMessageRequest,
     SendMessageResponse,
+    WebsocketMessage,
     WebsocketParams,
 )
 from didactica.models import MessageDB, UserDB
 
 router = APIRouter(prefix="/api")
+
+logger = logging.getLogger(__name__)
 
 
 @router.post("/messages", status_code=201, response_model=SendMessageResponse)
@@ -38,6 +43,7 @@ async def send_message(
     r: SendMessageRequest,
     db: DbSession,
     user: UserDep,
+    cm: ConnectionManagerDep,
 ) -> SendMessageResponse:
     recipient = await db.scalar(
         select(UserDB).where(UserDB.login == r.recipient_login)
@@ -56,15 +62,24 @@ async def send_message(
     await db.commit()
     await db.refresh(msg)
 
-    return SendMessageResponse(
-        message=Message(
-            id=msg.id,
-            text=r.text,
-            sender_login=user.login,
-            recipient_login=recipient.login,
-            created_at=msg.created_at,
-        )
+    msg = Message(
+        id=msg.id,
+        text=r.text,
+        sender_login=user.login,
+        recipient_login=recipient.login,
+        created_at=msg.created_at,
     )
+
+    try:
+        await cm.send_to_user(
+            recipient.id,
+            WebsocketMessage(message=msg).model_dump(mode="json"),
+        )
+
+    except Exception:
+        logger.exception("Failed to send WS message to user %s", recipient.id)
+
+    return SendMessageResponse(message=msg)
 
 
 @router.get(
@@ -176,18 +191,24 @@ async def websocket_endpoint(
     params: Annotated[WebsocketParams, Query()],
     db: DbSession,
     settings: Settings,
+    cm: ConnectionManagerDep,
 ):
     try:
-        _ = await check_credentials(db, settings, params.token)
+        user = await check_credentials(db, settings, params.token)
 
     except HTTPException:
         await websocket.close(code=1008)
         return
 
     await websocket.accept()
+    await cm.connect(user.id, websocket)
 
     try:
         while True:
             _ = await websocket.receive_text()
+
     except WebSocketDisconnect:
         pass
+
+    finally:
+        cm.disconnect(user.id, websocket)

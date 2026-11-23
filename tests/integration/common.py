@@ -1,6 +1,8 @@
+import asyncio
 from dataclasses import dataclass
 from uuid import UUID
 
+import pytest
 from httpx import AsyncClient
 
 from didactica.auth.schemas import SigninResponse, SignupResponse
@@ -13,6 +15,7 @@ from didactica.chat.schemas import (
     SendMessageResponse,
 )
 from didactica.models import UserRole
+from tests.integration.ws_helper import ws_connection
 
 URL_SIGNUP_TUTOR = "/api/signup/tutor"
 URL_SIGNUP_STUDENT = "/api/signup/student"
@@ -198,3 +201,22 @@ async def get_messages_by_regresp(
         recipient_login=recipient.login,
         params=params,
     )
+
+
+class AsyncWaitGroup:
+    def __init__(self, n: int = 0):
+        self._counter = n
+        self._event = asyncio.Event()
+        if n == 0:
+            self._event.set()
+
+    def add(self, n: int = 1):
+        self._counter += n
+
+    def done(self):
+        self._counter -= 1
+        if self._counter == 0:
+            self._event.set()
+
+    async def wait(self):
+        await self._event.wait()

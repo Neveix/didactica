@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -39,3 +40,8 @@ class DeleteMessageResponse(BaseModel):
 
 class WebsocketParams(BaseModel):
     token: str | None = None
+
+
+class WebsocketMessage(BaseModel):
+    type: Literal["type"] = "type"
+    message: Message

@@ -2,7 +2,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from httpx import AsyncClient
-from httpx_ws import aconnect_ws
+from httpx_ws import AsyncWebSocketSession, aconnect_ws
 from httpx_ws.transport import ASGIWebSocketTransport
 
 from didactica.main import app
@@ -19,6 +19,6 @@ async def ws_client() -> AsyncGenerator[AsyncClient]:
 
 
 @asynccontextmanager
-async def ws_connection(path: str) -> AsyncGenerator:
+async def ws_connection(path: str) -> AsyncGenerator[AsyncWebSocketSession]:
     async with ws_client() as client, aconnect_ws(path, client) as ws:
         yield ws
