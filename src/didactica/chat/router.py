@@ -2,11 +2,17 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import (
+    APIRouter,
+    HTTPException,
+    Query,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from sqlalchemy import and_, or_, select, tuple_, update
 from sqlalchemy.orm import aliased
 
-from didactica.auth.deps import DbSession, UserDep
+from didactica.auth.deps import DbSession, Settings, UserDep, check_credentials
 from didactica.chat.errors import (
     invalid_before_id,
     unknown_message,
@@ -20,6 +26,7 @@ from didactica.chat.schemas import (
     Message,
     SendMessageRequest,
     SendMessageResponse,
+    WebsocketParams,
 )
 from didactica.models import MessageDB, UserDB
 
@@ -161,3 +168,26 @@ async def delete_message(
         id=message_id,
         deleted_at=now,
     )
+
+
+@router.websocket("/ws")
+async def websocket_endpoint(
+    websocket: WebSocket,
+    params: Annotated[WebsocketParams, Query()],
+    db: DbSession,
+    settings: Settings,
+):
+    try:
+        _ = await check_credentials(db, settings, params.token)
+
+    except HTTPException:
+        await websocket.close(code=1008)
+        return
+
+    await websocket.accept()
+
+    try:
+        while True:
+            _ = await websocket.receive_text()
+    except WebSocketDisconnect:
+        pass

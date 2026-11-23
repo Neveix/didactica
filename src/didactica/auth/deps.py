@@ -210,6 +210,25 @@ Settings = Annotated[SettingsModel, Depends(get_settings)]
 security = HTTPBearer(auto_error=False)
 
 
+async def check_credentials(
+    db: DbSession,
+    settings: Settings,
+    credentials: str | None,
+) -> UserDB:
+    if credentials is None:
+        raise invalid_token_error()
+
+    payload = decode_access_token(settings, credentials)
+    if payload is None:
+        raise invalid_token_error()
+
+    user = await db.get(UserDB, UUID(payload.id))
+    if user is None:
+        raise invalid_token_error()
+
+    return user
+
+
 async def get_current_user(
     credentials: Annotated[
         HTTPAuthorizationCredentials | None, Depends(security)
@@ -220,15 +239,7 @@ async def get_current_user(
     if credentials is None:
         raise invalid_token_error()
 
-    payload = decode_access_token(settings, credentials.credentials)
-    if payload is None:
-        raise invalid_token_error()
-
-    user = await db.get(UserDB, UUID(payload.id))
-    if user is None:
-        raise invalid_token_error()
-
-    return user
+    return await check_credentials(db, settings, credentials.credentials)
 
 
 UserDep = Annotated[UserDB, Depends(get_current_user)]

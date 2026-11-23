@@ -28,6 +28,7 @@ URL_REFRESH_TOKEN = "/api/refresh"
 URL_SEND_MESSAGE = "/api/messages"
 URL_GET_MESSAGES = "/api/messages/"
 URL_DELETE_MESSAGE = "/api/messages/"
+URL_WS_CHAT = "/api/ws"
 
 DICT_URL_SIGNUP = {
     UserRole.STUDENT: URL_SIGNUP_STUDENT,
@@ -57,7 +58,7 @@ class RegisterResponse:
 
 
 async def register_user(
-    async_client: AsyncClient,
+    ac: AsyncClient,
     *,
     role: UserRole = UserRole.STUDENT,
     login: str = "user123",
@@ -65,13 +66,13 @@ async def register_user(
 ) -> RegisterResponse:
     url_signup: str = get_url_signup(role)
     url_signin: str = get_url_signin(role)
-    signup_resp = await async_client.post(
+    signup_resp = await ac.post(
         url_signup, json={"login": login, "password": password}
     )
     assert signup_resp.status_code == 201
     signup_resp_model = SignupResponse.model_validate(signup_resp.json())
 
-    signin_resp = await async_client.post(
+    signin_resp = await ac.post(
         url_signin, json={"login": login, "password": password}
     )
     assert signin_resp.status_code == 200
@@ -85,7 +86,7 @@ async def register_user(
 
 
 async def send_message(
-    async_client: AsyncClient,
+    ac: AsyncClient,
     *,
     sender_access_token: str,
     text: str = "some text",
@@ -100,7 +101,7 @@ async def send_message(
     )
 
     # Act
-    resp = await async_client.post(
+    resp = await ac.post(
         url,
         json=payload.model_dump(),
         headers={"Authorization": f"Bearer {sender_access_token}"},
@@ -116,14 +117,14 @@ async def send_message(
 
 
 async def send_message_by_regresp(
-    async_client: AsyncClient,
+    ac: AsyncClient,
     sender: RegisterResponse,
     recipient: RegisterResponse,
     *,
     text: str = "some text",
 ) -> Message:
     return await send_message(
-        async_client,
+        ac,
         text=text,
         sender_login=sender.login,
         recipient_login=recipient.login,
@@ -132,7 +133,7 @@ async def send_message_by_regresp(
 
 
 async def delete_message(
-    async_client: AsyncClient,
+    ac: AsyncClient,
     message_id: UUID,
     sender_access_token: str,
 ) -> DeleteMessageResponse:
@@ -141,7 +142,7 @@ async def delete_message(
     headers = {"Authorization": f"Bearer {sender_access_token}"}
 
     # Act
-    resp = await async_client.delete(url + str(message_id), headers=headers)
+    resp = await ac.delete(url + str(message_id), headers=headers)
 
     # Assert
     assert resp.status_code == 200, resp.status_code
@@ -152,15 +153,15 @@ async def delete_message(
 
 
 async def delete_message_by_regresp(
-    async_client: AsyncClient,
+    ac: AsyncClient,
     sender: RegisterResponse,
     message_id: UUID,
 ) -> DeleteMessageResponse:
-    return await delete_message(async_client, message_id, sender.access_token)
+    return await delete_message(ac, message_id, sender.access_token)
 
 
 async def get_messages(
-    async_client: AsyncClient,
+    ac: AsyncClient,
     *,
     sender_access_token: str,
     recipient_login: str = "user2",
@@ -172,7 +173,7 @@ async def get_messages(
         params = GetMessagesParams()
 
     # Act
-    resp = await async_client.get(
+    resp = await ac.get(
         url + recipient_login,
         params=params.model_dump(exclude_none=True),
         headers={"Authorization": f"Bearer {sender_access_token}"},
@@ -185,14 +186,14 @@ async def get_messages(
 
 
 async def get_messages_by_regresp(
-    async_client: AsyncClient,
+    ac: AsyncClient,
     sender: RegisterResponse,
     recipient: RegisterResponse,
     *,
     params: GetMessagesParams | None = None,
 ) -> GetMessagesResponse:
     return await get_messages(
-        async_client,
+        ac,
         sender_access_token=sender.access_token,
         recipient_login=recipient.login,
         params=params,

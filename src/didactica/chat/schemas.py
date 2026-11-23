@@ -35,3 +35,7 @@ class GetMessagesResponse(BaseModel):
 class DeleteMessageResponse(BaseModel):
     id: UUID
     deleted_at: datetime
+
+
+class WebsocketParams(BaseModel):
+    token: str | None = None

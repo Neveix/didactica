@@ -29,14 +29,14 @@ from tests.integration.common import (
 
 
 async def test_send_returns_401_without_headers(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
     url = URL_SEND_MESSAGE
     payload = {"text": "some text"}
 
     # Act
-    resp = await async_client.post(
+    resp = await ac.post(
         url,
         json=payload,
     )
@@ -46,16 +46,16 @@ async def test_send_returns_401_without_headers(
 
 
 async def test_send_returns_201_with_valid_data(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
     url = URL_SEND_MESSAGE
     recipient_login = "recipient_login"
     register_sender_resp = await register_user(
-        async_client,
+        ac,
     )
     register_recipient_resp = await register_user(
-        async_client,
+        ac,
         login=recipient_login,
     )
     payload = SendMessageRequest(
@@ -64,7 +64,7 @@ async def test_send_returns_201_with_valid_data(
     )
 
     # Act
-    resp = await async_client.post(
+    resp = await ac.post(
         url,
         json=payload.model_dump(),
         headers={
@@ -80,17 +80,17 @@ async def test_send_returns_201_with_valid_data(
 
 
 async def test_send_persists_message_in_db(
-    async_client: AsyncClient,
+    ac: AsyncClient,
     db_session: DbSession,
 ):
     # Arrange
     url = URL_SEND_MESSAGE
     recipient_login = "recipient_login"
     register_sender_resp = await register_user(
-        async_client,
+        ac,
     )
     register_recipient_resp = await register_user(
-        async_client,
+        ac,
         login=recipient_login,
     )
     payload = SendMessageRequest(
@@ -99,7 +99,7 @@ async def test_send_persists_message_in_db(
     )
 
     # Act
-    resp = await async_client.post(
+    resp = await ac.post(
         url,
         json=payload.model_dump(),
         headers={
@@ -120,13 +120,13 @@ async def test_send_persists_message_in_db(
 
 
 async def test_send_returns_404_with_unknown_recipient(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
     url = URL_SEND_MESSAGE
     recipient_login = "recipient_login"
     register_sender_resp = await register_user(
-        async_client,
+        ac,
     )
     payload = SendMessageRequest(
         text="some text",
@@ -134,7 +134,7 @@ async def test_send_returns_404_with_unknown_recipient(
     )
 
     # Act
-    resp = await async_client.post(
+    resp = await ac.post(
         url,
         json=payload.model_dump(),
         headers={
@@ -147,14 +147,14 @@ async def test_send_returns_404_with_unknown_recipient(
 
 
 async def test_send_returns_422_with_sender_login_in_body(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
     url = URL_SEND_MESSAGE
     recipient_login = "recipient_login"
     fake_login = "fake_login"
-    register_sender_resp = await register_user(async_client)
-    await register_user(async_client, login=recipient_login)
+    register_sender_resp = await register_user(ac)
+    await register_user(ac, login=recipient_login)
     payload = SendMessageRequest(
         text="some text",
         recipient_login=recipient_login,
@@ -162,7 +162,7 @@ async def test_send_returns_422_with_sender_login_in_body(
     payload["sender_login"] = fake_login
 
     # Act
-    resp = await async_client.post(
+    resp = await ac.post(
         url,
         json=payload,
         headers={
@@ -175,16 +175,16 @@ async def test_send_returns_422_with_sender_login_in_body(
 
 
 async def test_get_returns_200_without_messages(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
     url = URL_GET_MESSAGES
-    sender = await register_user(async_client, login="sender")
-    recipient = await register_user(async_client, login="recipient")
+    sender = await register_user(ac, login="sender")
+    recipient = await register_user(ac, login="recipient")
     params = GetMessagesParams()
 
     # Act
-    resp = await async_client.get(
+    resp = await ac.get(
         url + recipient.login,
         params=params.model_dump(exclude_none=True),
         headers={"Authorization": f"Bearer {sender.access_token}"},
@@ -197,16 +197,16 @@ async def test_get_returns_200_without_messages(
 
 
 async def test_get_returns_401_with_no_headers(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
     url = URL_GET_MESSAGES
-    _ = await register_user(async_client, login="sender")
-    recipient = await register_user(async_client, login="recipient")
+    _ = await register_user(ac, login="sender")
+    recipient = await register_user(ac, login="recipient")
     params = GetMessagesParams()
 
     # Act
-    resp = await async_client.get(
+    resp = await ac.get(
         url + recipient.login,
         params=params.model_dump(),
     )
@@ -216,17 +216,17 @@ async def test_get_returns_401_with_no_headers(
 
 
 async def test_get_returns_200_with_messages_desc(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
     url = URL_GET_MESSAGES
-    user1 = await register_user(async_client, login="user1")
-    user2 = await register_user(async_client, login="user2")
+    user1 = await register_user(ac, login="user1")
+    user2 = await register_user(ac, login="user2")
     message_count = 5
     for i in range(message_count):
         if i % 2 == 0:
             await send_message(
-                async_client,
+                ac,
                 text=str(i),
                 sender_access_token=user1.access_token,
                 sender_login=user1.login,
@@ -234,7 +234,7 @@ async def test_get_returns_200_with_messages_desc(
             )
         else:
             await send_message(
-                async_client,
+                ac,
                 text=str(i),
                 sender_access_token=user2.access_token,
                 sender_login=user2.login,
@@ -244,7 +244,7 @@ async def test_get_returns_200_with_messages_desc(
     params = GetMessagesParams()
 
     # Act
-    resp = await async_client.get(
+    resp = await ac.get(
         url + user2.login,
         params=params.model_dump(exclude_none=True),
         headers={"Authorization": f"Bearer {user1.access_token}"},
@@ -265,17 +265,17 @@ async def test_get_returns_200_with_messages_desc(
 
 
 async def test_get_returns_200_with_before_id(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
     url = URL_GET_MESSAGES
-    sender = await register_user(async_client, login="sender")
-    recipient = await register_user(async_client, login="recipient")
+    sender = await register_user(ac, login="sender")
+    recipient = await register_user(ac, login="recipient")
     message_count = 5
     last_msg: Message | None = None
     for _ in range(message_count):
         last_msg = await send_message(
-            async_client,
+            ac,
             sender_access_token=sender.access_token,
             sender_login=sender.login,
             recipient_login=recipient.login,
@@ -284,7 +284,7 @@ async def test_get_returns_200_with_before_id(
     params = GetMessagesParams(before_id=last_msg.id)
 
     # Act
-    resp = await async_client.get(
+    resp = await ac.get(
         url + recipient.login,
         params=params.model_dump(),
         headers={"Authorization": f"Bearer {sender.access_token}"},
@@ -297,17 +297,17 @@ async def test_get_returns_200_with_before_id(
 
 
 async def test_get_returns_200_with_before_id_only(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
     url = URL_GET_MESSAGES
-    sender = await register_user(async_client, login="sender")
-    recipient = await register_user(async_client, login="recipient")
+    sender = await register_user(ac, login="sender")
+    recipient = await register_user(ac, login="recipient")
     message_count = 5
     before_msg: Message | None = None
     for i in range(message_count):
         cur_msg = await send_message_by_regresp(
-            async_client,
+            ac,
             sender,
             recipient,
         )
@@ -317,7 +317,7 @@ async def test_get_returns_200_with_before_id_only(
     params = GetMessagesParams(before_id=before_msg.id)
 
     # Act
-    resp = await async_client.get(
+    resp = await ac.get(
         url + recipient.login,
         params=params.model_dump(),
         headers={"Authorization": f"Bearer {sender.access_token}"},
@@ -330,20 +330,20 @@ async def test_get_returns_200_with_before_id_only(
 
 
 async def test_get_does_not_show_other_users_messages(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
-    user1 = await register_user(async_client, login="user1")
-    user2 = await register_user(async_client, login="user2")
-    user3 = await register_user(async_client, login="user3")
+    user1 = await register_user(ac, login="user1")
+    user2 = await register_user(ac, login="user2")
+    user3 = await register_user(ac, login="user3")
     await send_message_by_regresp(
-        async_client,
+        ac,
         user1,
         user2,
         text="secret",
     )
     # Act
-    resp = await async_client.get(
+    resp = await ac.get(
         URL_GET_MESSAGES + user1.login,
         headers={"Authorization": f"Bearer {user3.access_token}"},
     )
@@ -353,12 +353,12 @@ async def test_get_does_not_show_other_users_messages(
 
 
 async def test_get_returns_400_with_invalid_before_id(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
-    sender = await register_user(async_client, login="sender")
-    recipient = await register_user(async_client, login="recipient")
+    sender = await register_user(ac, login="sender")
+    recipient = await register_user(ac, login="recipient")
     params = GetMessagesParams(before_id=uuid4())
-    resp = await async_client.get(
+    resp = await ac.get(
         URL_GET_MESSAGES + recipient.login,
         params=params.model_dump(),
         headers={"Authorization": f"Bearer {sender.access_token}"},
@@ -368,18 +368,18 @@ async def test_get_returns_400_with_invalid_before_id(
 
 
 async def test_get_returns_200_with_non_deleted_messages_only(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
     url = URL_GET_MESSAGES
-    user1 = await register_user(async_client, login="user1")
-    user2 = await register_user(async_client, login="user2")
+    user1 = await register_user(ac, login="user1")
+    user2 = await register_user(ac, login="user2")
     message_count = 3
     messages: list[Message] = []
     for i in range(message_count):
         if i % 2 == 0:
             msg = await send_message(
-                async_client,
+                ac,
                 text=str(i),
                 sender_access_token=user1.access_token,
                 sender_login=user1.login,
@@ -388,19 +388,19 @@ async def test_get_returns_200_with_non_deleted_messages_only(
             messages.append(msg)
         else:
             msg = await send_message(
-                async_client,
+                ac,
                 text=str(i),
                 sender_access_token=user2.access_token,
                 sender_login=user2.login,
                 recipient_login=user1.login,
             )
             messages.append(msg)
-    await delete_message_by_regresp(async_client, user1, messages[0].id)
+    await delete_message_by_regresp(ac, user1, messages[0].id)
 
     params = GetMessagesParams()
 
     # Act
-    resp = await async_client.get(
+    resp = await ac.get(
         url + user2.login,
         params=params.model_dump(exclude_none=True),
         headers={"Authorization": f"Bearer {user1.access_token}"},
@@ -413,18 +413,18 @@ async def test_get_returns_200_with_non_deleted_messages_only(
 
 
 async def test_deleted_message_not_visible_for_both_ends(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
-    user1 = await register_user(async_client, login="user1")
-    user2 = await register_user(async_client, login="user2")
-    msg12 = await send_message_by_regresp(async_client, user1, user2)
-    msg21 = await send_message_by_regresp(async_client, user2, user1)
-    await delete_message_by_regresp(async_client, user1, msg12.id)
+    user1 = await register_user(ac, login="user1")
+    user2 = await register_user(ac, login="user2")
+    msg12 = await send_message_by_regresp(ac, user1, user2)
+    msg21 = await send_message_by_regresp(ac, user2, user1)
+    await delete_message_by_regresp(ac, user1, msg12.id)
 
     # Act
-    get1 = await get_messages_by_regresp(async_client, user1, user2)
-    get2 = await get_messages_by_regresp(async_client, user1, user2)
+    get1 = await get_messages_by_regresp(ac, user1, user2)
+    get2 = await get_messages_by_regresp(ac, user1, user2)
 
     # Assert
     responses = [get1, get2]
@@ -434,14 +434,14 @@ async def test_deleted_message_not_visible_for_both_ends(
 
 
 async def test_delete_returns_200_with_valid_data(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
-    sender = await register_user(async_client, login="sender")
-    recipient = await register_user(async_client, login="recipient")
-    msg = await send_message_by_regresp(async_client, sender, recipient)
+    sender = await register_user(ac, login="sender")
+    recipient = await register_user(ac, login="recipient")
+    msg = await send_message_by_regresp(ac, sender, recipient)
     # Act
-    resp = await async_client.delete(
+    resp = await ac.delete(
         URL_DELETE_MESSAGE + str(msg.id),
         headers={"Authorization": f"Bearer {sender.access_token}"},
     )
@@ -454,14 +454,14 @@ async def test_delete_returns_200_with_valid_data(
 
 
 async def test_delete_returns_404_with_unknown_message(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
-    sender = await register_user(async_client, login="sender")
-    recipient = await register_user(async_client, login="recipient")
-    await send_message_by_regresp(async_client, sender, recipient)
+    sender = await register_user(ac, login="sender")
+    recipient = await register_user(ac, login="recipient")
+    await send_message_by_regresp(ac, sender, recipient)
     # Act
-    resp = await async_client.delete(
+    resp = await ac.delete(
         URL_DELETE_MESSAGE + str(uuid4()),
         headers={"Authorization": f"Bearer {sender.access_token}"},
     )
@@ -471,15 +471,15 @@ async def test_delete_returns_404_with_unknown_message(
 
 
 async def test_delete_returns_404_with_message_from_different_chat(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
-    user1 = await register_user(async_client, login="user1")
-    user2 = await register_user(async_client, login="user2")
-    user3 = await register_user(async_client, login="user3")
-    msg = await send_message_by_regresp(async_client, user1, user2)
+    user1 = await register_user(ac, login="user1")
+    user2 = await register_user(ac, login="user2")
+    user3 = await register_user(ac, login="user3")
+    msg = await send_message_by_regresp(ac, user1, user2)
     # Act
-    resp = await async_client.delete(
+    resp = await ac.delete(
         URL_DELETE_MESSAGE + str(msg.id),
         headers={"Authorization": f"Bearer {user3.access_token}"},
     )
@@ -489,20 +489,16 @@ async def test_delete_returns_404_with_message_from_different_chat(
 
 
 async def test_delete_returns_404_with_already_deleted_message(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
-    sender = await register_user(async_client, login="sender")
-    recipient = await register_user(async_client, login="recipient")
-    msg = await send_message_by_regresp(async_client, sender, recipient)
+    sender = await register_user(ac, login="sender")
+    recipient = await register_user(ac, login="recipient")
+    msg = await send_message_by_regresp(ac, sender, recipient)
     headers = {"Authorization": f"Bearer {sender.access_token}"}
     # Act
-    resp1 = await async_client.delete(
-        URL_DELETE_MESSAGE + str(msg.id), headers=headers
-    )
-    resp2 = await async_client.delete(
-        URL_DELETE_MESSAGE + str(msg.id), headers=headers
-    )
+    resp1 = await ac.delete(URL_DELETE_MESSAGE + str(msg.id), headers=headers)
+    resp2 = await ac.delete(URL_DELETE_MESSAGE + str(msg.id), headers=headers)
 
     # Assert
     assert resp1.status_code == 200
@@ -510,28 +506,28 @@ async def test_delete_returns_404_with_already_deleted_message(
 
 
 async def test_delete_returns_401_without_token(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
-    sender = await register_user(async_client, login="sender")
-    recipient = await register_user(async_client, login="recipient")
-    msg = await send_message_by_regresp(async_client, sender, recipient)
+    sender = await register_user(ac, login="sender")
+    recipient = await register_user(ac, login="recipient")
+    msg = await send_message_by_regresp(ac, sender, recipient)
     # Act
-    resp = await async_client.delete(URL_DELETE_MESSAGE + str(msg.id))
+    resp = await ac.delete(URL_DELETE_MESSAGE + str(msg.id))
 
     # Assert
     assert resp.status_code == 401
 
 
 async def test_delete_returns_404_for_message_of_interlocutor(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
-    sender = await register_user(async_client, login="sender")
-    recipient = await register_user(async_client, login="recipient")
-    msg = await send_message_by_regresp(async_client, sender, recipient)
+    sender = await register_user(ac, login="sender")
+    recipient = await register_user(ac, login="recipient")
+    msg = await send_message_by_regresp(ac, sender, recipient)
     # Act
-    resp = await async_client.delete(
+    resp = await ac.delete(
         URL_DELETE_MESSAGE + str(msg.id),
         headers={"Authorization": f"Bearer {recipient.access_token}"},
     )
@@ -541,25 +537,19 @@ async def test_delete_returns_404_for_message_of_interlocutor(
 
 
 async def test_delete_preserves_other_dialog_messages(
-    async_client: AsyncClient,
+    ac: AsyncClient,
 ):
     # Arrange
-    user1 = await register_user(async_client, login="user1")
-    user2 = await register_user(async_client, login="user2")
-    user3 = await register_user(async_client, login="user3")
+    user1 = await register_user(ac, login="user1")
+    user2 = await register_user(ac, login="user2")
+    user3 = await register_user(ac, login="user3")
 
-    msg12 = await send_message_by_regresp(
-        async_client, user1, user2, text="12"
-    )
-    msg13 = await send_message_by_regresp(
-        async_client, user1, user3, text="13"
-    )
-    await delete_message_by_regresp(async_client, user1, msg13.id)
+    msg12 = await send_message_by_regresp(ac, user1, user2, text="12")
+    msg13 = await send_message_by_regresp(ac, user1, user3, text="13")
+    await delete_message_by_regresp(ac, user1, msg13.id)
 
     # Act
-    resp = await get_messages_by_regresp(
-        async_client, sender=user1, recipient=user2
-    )
+    resp = await get_messages_by_regresp(ac, sender=user1, recipient=user2)
 
     # Assert
     assert len(resp.messages) == 1

@@ -17,7 +17,7 @@ from didactica.config import SettingsModel, get_settings
 from didactica.main import app
 from didactica.models import Base
 
-test_settings = SettingsModel(_env_file=".env.test")  # type: ignore
+test_settings = SettingsModel(_env_file=".env.test")
 app.dependency_overrides[get_settings] = lambda: test_settings
 
 
@@ -118,7 +118,8 @@ async def db_session(
 
 
 @pytest_asyncio.fixture(loop_scope="session")
-async def async_client() -> AsyncGenerator[AsyncClient]:
+async def ac() -> AsyncGenerator[AsyncClient]:
+    "Async client"
     transport = ASGITransport(app=app)
     async with AsyncClient(
         transport=transport, base_url="http://test"
