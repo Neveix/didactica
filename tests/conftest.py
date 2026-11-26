@@ -1,9 +1,12 @@
+import os
 from collections.abc import AsyncGenerator
 
 import asyncpg
+import boto3
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient, Response
+from moto import mock_aws
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -12,7 +15,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from didactica.auth.deps import get_db
+from didactica.auth.deps import Settings, get_db
 from didactica.config import SettingsModel, get_settings
 from didactica.main import app
 from didactica.models import Base
@@ -129,3 +132,23 @@ async def ac() -> AsyncGenerator[AsyncClient]:
 
 def get_error_code(resp: Response) -> str:
     return resp.json()["detail"]["code"]
+
+
+@pytest.fixture(autouse=True)
+def aws_credentials():
+    pass
+
+
+#     os.environ["AWS_ACCESS_KEY_ID"] = "testing"
+#     os.environ["AWS_SECRET_ACCESS_KEY"] = "testing"
+#     os.environ["AWS_SECURITY_TOKEN"] = "testing"
+#     os.environ["AWS_SESSION_TOKEN"] = "testing"
+#     os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
+
+
+@pytest.fixture
+def s3_mock(aws_credentials, settings: Settings):
+    with mock_aws():
+        s3 = boto3.client("s3", region_name="us-east-1")
+        s3.create_bucket(Bucket=settings.s3_bucket_name)
+        yield s3

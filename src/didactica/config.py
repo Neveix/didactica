@@ -16,6 +16,12 @@ class SettingsModel(BaseSettings):
     )
     bcrypt_rounds: int = 12
 
+    s3_endpoint_url: str = ""
+    s3_access_key: str = "real_temp"
+    s3_secret_key: str = "real_temp"
+    s3_region: str = "us-east-1"
+    s3_bucket_name: str = "real_temp"
+
 
 @lru_cache
 def get_settings() -> SettingsModel:

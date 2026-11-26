@@ -1,7 +1,7 @@
 import logging
 from datetime import UTC, datetime
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import (
     APIRouter,
@@ -14,7 +14,7 @@ from sqlalchemy import and_, or_, select, tuple_, update
 from sqlalchemy.orm import aliased
 
 from didactica.auth.deps import DbSession, Settings, UserDep, check_credentials
-from didactica.chat.deps import ConnectionManagerDep
+from didactica.chat.deps import ConnectionManagerDep, UploadFileDep
 from didactica.chat.errors import (
     invalid_before_id,
     unknown_message,
@@ -31,6 +31,8 @@ from didactica.chat.schemas import (
     WebsocketMessage,
     WebsocketParams,
 )
+from didactica.chat.storage import get_s3_client
+from didactica.config import get_settings
 from didactica.models import MessageDB, UserDB
 
 router = APIRouter(prefix="/api")
@@ -212,3 +214,18 @@ async def websocket_endpoint(
 
     finally:
         cm.disconnect(user.id, websocket)
+
+
+@router.post("/upload", status_code=201)
+async def upload_file(
+    file: UploadFileDep,
+    user: UserDep,
+):
+    settings = get_settings()
+    key = f"uploads/{user.id}/{uuid4()}_{file.filename}"
+    s3 = get_s3_client()
+    s3.upload_fileobj(file.file, settings.s3_bucket_name, key)
+    return {"key": key}
+
+
+# ---
