@@ -5,7 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 
-class SendMessageRequest(BaseModel):
+class SendMessageForm(BaseModel):
     text: str
     recipient_login: str = Field(min_length=1)
 

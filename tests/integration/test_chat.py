@@ -11,7 +11,7 @@ from didactica.chat.schemas import (
     GetMessagesParams,
     GetMessagesResponse,
     Message,
-    SendMessageRequest,
+    SendMessageForm,
     SendMessageResponse,
 )
 from didactica.models import MessageDB
@@ -38,7 +38,7 @@ async def test_send_returns_401_without_headers(
     # Act
     resp = await ac.post(
         url,
-        json=payload,
+        data=payload,
     )
 
     # Assert
@@ -51,14 +51,14 @@ async def test_send_returns_201_with_valid_data(
     # Arrange
     url = URL_SEND_MESSAGE
     recipient_login = "recipient_login"
-    register_sender_resp = await register_user(
+    sender = await register_user(
         ac,
     )
-    register_recipient_resp = await register_user(
+    recipient = await register_user(
         ac,
         login=recipient_login,
     )
-    payload = SendMessageRequest(
+    payload = SendMessageForm(
         text="some text",
         recipient_login=recipient_login,
     )
@@ -66,17 +66,15 @@ async def test_send_returns_201_with_valid_data(
     # Act
     resp = await ac.post(
         url,
-        json=payload.model_dump(),
-        headers={
-            "Authorization": f"Bearer {register_sender_resp.access_token}"
-        },
+        data=payload.model_dump(),
+        headers={"Authorization": f"Bearer {sender.access_token}"},
     )
 
     # Assert
-    assert resp.status_code == 201
+    assert resp.status_code == 201, resp.content
     message = SendMessageResponse.model_validate(resp.json()).message
-    assert message.sender_login == register_sender_resp.login
-    assert message.recipient_login == register_recipient_resp.login
+    assert message.sender_login == sender.login
+    assert message.recipient_login == recipient.login
 
 
 async def test_send_persists_message_in_db(
@@ -93,7 +91,7 @@ async def test_send_persists_message_in_db(
         ac,
         login=recipient_login,
     )
-    payload = SendMessageRequest(
+    payload = SendMessageForm(
         text="some text",
         recipient_login=recipient_login,
     )
@@ -101,7 +99,7 @@ async def test_send_persists_message_in_db(
     # Act
     resp = await ac.post(
         url,
-        json=payload.model_dump(),
+        data=payload.model_dump(),
         headers={
             "Authorization": f"Bearer {register_sender_resp.access_token}"
         },
@@ -128,7 +126,7 @@ async def test_send_returns_404_with_unknown_recipient(
     register_sender_resp = await register_user(
         ac,
     )
-    payload = SendMessageRequest(
+    payload = SendMessageForm(
         text="some text",
         recipient_login=recipient_login,
     )
@@ -136,7 +134,7 @@ async def test_send_returns_404_with_unknown_recipient(
     # Act
     resp = await ac.post(
         url,
-        json=payload.model_dump(),
+        data=payload.model_dump(),
         headers={
             "Authorization": f"Bearer {register_sender_resp.access_token}"
         },
@@ -155,7 +153,7 @@ async def test_send_returns_422_with_sender_login_in_body(
     fake_login = "fake_login"
     register_sender_resp = await register_user(ac)
     await register_user(ac, login=recipient_login)
-    payload = SendMessageRequest(
+    payload = SendMessageForm(
         text="some text",
         recipient_login=recipient_login,
     ).model_dump()
@@ -164,7 +162,7 @@ async def test_send_returns_422_with_sender_login_in_body(
     # Act
     resp = await ac.post(
         url,
-        json=payload,
+        data=payload,
         headers={
             "Authorization": f"Bearer {register_sender_resp.access_token}"
         },
@@ -555,3 +553,36 @@ async def test_delete_preserves_other_dialog_messages(
     assert len(resp.messages) == 1
     resp_msg = resp.messages[0]
     assert resp_msg.text == msg12.text
+
+
+async def test_send_multipart_returns_201_for_valid_data(
+    ac: AsyncClient,
+):
+    # Arrange
+    url = URL_SEND_MESSAGE
+    recipient_login = "recipient_login"
+    sender = await register_user(
+        ac,
+    )
+    recipient = await register_user(
+        ac,
+        login=recipient_login,
+    )
+    payload = SendMessageForm(
+        text="some text",
+        recipient_login=recipient_login,
+    )
+
+    # Act
+    resp = await ac.post(
+        url,
+        data=payload.model_dump(),
+        files={"files": ("photo.png", b"png-bytes", "image/png")},
+        headers={"Authorization": f"Bearer {sender.access_token}"},
+    )
+
+    # Assert
+    assert resp.status_code == 201, resp.content
+    message = SendMessageResponse.model_validate(resp.json()).message
+    assert message.sender_login == sender.login
+    assert message.recipient_login == recipient.login

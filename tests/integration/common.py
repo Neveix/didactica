@@ -11,7 +11,7 @@ from didactica.chat.schemas import (
     GetMessagesParams,
     GetMessagesResponse,
     Message,
-    SendMessageRequest,
+    SendMessageForm,
     SendMessageResponse,
 )
 from didactica.models import UserRole
@@ -72,13 +72,13 @@ async def register_user(
     signup_resp = await ac.post(
         url_signup, json={"login": login, "password": password}
     )
-    assert signup_resp.status_code == 201
+    assert signup_resp.status_code == 201, signup_resp.content
     signup_resp_model = SignupResponse.model_validate(signup_resp.json())
 
     signin_resp = await ac.post(
         url_signin, json={"login": login, "password": password}
     )
-    assert signin_resp.status_code == 200
+    assert signin_resp.status_code == 200, signin_resp.content
     signin_resp_model = SigninResponse.model_validate(signin_resp.json())
     return RegisterResponse(
         id=signup_resp_model.id,
@@ -98,7 +98,7 @@ async def send_message(
 ) -> Message:
     # Arrange
     url = URL_SEND_MESSAGE
-    payload = SendMessageRequest(
+    payload = SendMessageForm(
         text=text,
         recipient_login=recipient_login,
     )
@@ -106,12 +106,12 @@ async def send_message(
     # Act
     resp = await ac.post(
         url,
-        json=payload.model_dump(),
+        data=payload.model_dump(),
         headers={"Authorization": f"Bearer {sender_access_token}"},
     )
 
     # Assert
-    assert resp.status_code == 201
+    assert resp.status_code == 201, resp.content
     message = SendMessageResponse.model_validate(resp.json()).message
     assert message.sender_login == sender_login
     assert message.recipient_login == recipient_login

@@ -5,8 +5,12 @@ from uuid import UUID, uuid4
 
 from fastapi import (
     APIRouter,
+    File,
+    Form,
     HTTPException,
     Query,
+    Request,
+    UploadFile,
     WebSocket,
     WebSocketDisconnect,
 )
@@ -26,7 +30,7 @@ from didactica.chat.schemas import (
     GetMessagesParams,
     GetMessagesResponse,
     Message,
-    SendMessageRequest,
+    SendMessageForm,
     SendMessageResponse,
     WebsocketMessage,
     WebsocketParams,
@@ -39,16 +43,27 @@ router = APIRouter(prefix="/api")
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_EMPTY_FILE_LIST = File(default=[])
+
 
 @router.post("/messages", status_code=201, response_model=SendMessageResponse)
 async def send_message(
-    r: SendMessageRequest,
+    request: Request,
     db: DbSession,
     user: UserDep,
     cm: ConnectionManagerDep,
+    text: Annotated[str, Form(min_length=1)],
+    recipient_login: Annotated[str, Form(min_length=1)],
+    files: list[UploadFile] = DEFAULT_EMPTY_FILE_LIST,
 ) -> SendMessageResponse:
+    form = await request.form()
+    allowed = set(list(SendMessageForm.model_fields.keys()) + ["files"])
+    extra = [k for k in form if k not in allowed]
+    if extra:
+        raise HTTPException(422, detail=f"Extra fields: {extra}")
+
     recipient = await db.scalar(
-        select(UserDB).where(UserDB.login == r.recipient_login)
+        select(UserDB).where(UserDB.login == recipient_login)
     )
     if recipient is None:
         raise unknown_recipient()
@@ -57,7 +72,7 @@ async def send_message(
     msg = MessageDB(
         sender_id=user.id,
         recipient_id=recipient.id,
-        text=r.text,
+        text=text,
         created_at=now,
     )
     db.add(msg)
@@ -66,7 +81,7 @@ async def send_message(
 
     msg = Message(
         id=msg.id,
-        text=r.text,
+        text=text,
         sender_login=user.login,
         recipient_login=recipient.login,
         created_at=msg.created_at,
