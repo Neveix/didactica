@@ -557,6 +557,7 @@ async def test_delete_preserves_other_dialog_messages(
 
 async def test_send_multipart_returns_201_for_valid_data(
     ac: AsyncClient,
+    s3_mock,
 ):
     # Arrange
     url = URL_SEND_MESSAGE
@@ -590,6 +591,7 @@ async def test_send_multipart_returns_201_for_valid_data(
 
 async def test_send_multipart_with_file_returns_file_keys(
     ac: AsyncClient,
+    s3_mock,
 ):
     # Arrange
     url = URL_SEND_MESSAGE

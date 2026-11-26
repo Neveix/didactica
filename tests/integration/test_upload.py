@@ -1,6 +1,10 @@
+from typing import Any
+
 from httpx import AsyncClient
 
-from tests.integration.common import register_user
+from didactica.auth.deps import Settings
+from didactica.chat.schemas import SendMessageForm, SendMessageResponse
+from tests.integration.common import URL_SEND_MESSAGE, register_user
 
 
 async def test_upload_returns_201_with_valid_file(
@@ -17,3 +21,38 @@ async def test_upload_returns_201_with_valid_file(
     assert resp.status_code == 201
     body = resp.json()
     assert "key" in body
+
+
+async def test_send_with_file_persists_in_s3(
+    ac: AsyncClient,
+    s3_mock,
+    settings: Settings,
+):
+    # Arrange
+    url = URL_SEND_MESSAGE
+    recipient_login = "recipient_login"
+    sender = await register_user(
+        ac,
+    )
+    await register_user(
+        ac,
+        login=recipient_login,
+    )
+    payload = SendMessageForm(
+        text="some text",
+        recipient_login=recipient_login,
+    )
+
+    # Act
+    resp = await ac.post(
+        url,
+        data=payload.model_dump(),
+        files={"files": ("photo.png", b"png-bytes", "image/png")},
+        headers={"Authorization": f"Bearer {sender.access_token}"},
+    )
+
+    # Assert
+    assert resp.status_code == 201, resp.content
+    message = SendMessageResponse.model_validate(resp.json()).message
+    key = message.file_keys[0]
+    s3_mock.head_object(Bucket=settings.s3_bucket_name, Key=key)

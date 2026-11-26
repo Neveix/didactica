@@ -37,7 +37,6 @@ from didactica.chat.schemas import (
     WebsocketParams,
 )
 from didactica.chat.storage import get_s3_client
-from didactica.config import get_settings
 from didactica.models import MessageDB, UserDB
 
 router = APIRouter(prefix="/api")
@@ -53,6 +52,7 @@ async def send_message(
     db: DbSession,
     user: UserDep,
     cm: ConnectionManagerDep,
+    settings: Settings,
     text: Annotated[str, Form(min_length=1)],
     recipient_login: Annotated[str, Form(min_length=1)],
     files: list[UploadFile] = DEFAULT_EMPTY_FILE_LIST,
@@ -80,7 +80,12 @@ async def send_message(
     await db.commit()
     await db.refresh(msg)
 
-    file_keys = [f"uploads/{user.id}/" for file in files]
+    file_keys: list[str] = []
+    for file in files:
+        key = f"uploads/{user.id}/{uuid4()}_{file.filename}"
+        s3 = get_s3_client()
+        s3.upload_fileobj(file.file, settings.s3_bucket_name, key)
+        file_keys.append(key)
 
     msg = Message(
         id=msg.id,
@@ -239,8 +244,8 @@ async def websocket_endpoint(
 async def upload_file(
     file: UploadFileDep,
     user: UserDep,
+    settings: Settings,
 ):
-    settings = get_settings()
     key = f"uploads/{user.id}/{uuid4()}_{file.filename}"
     s3 = get_s3_client()
     s3.upload_fileobj(file.file, settings.s3_bucket_name, key)
