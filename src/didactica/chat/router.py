@@ -20,6 +20,7 @@ from sqlalchemy.orm import aliased
 from didactica.auth.deps import DbSession, Settings, UserDep, check_credentials
 from didactica.chat.deps import ConnectionManagerDep, UploadFileDep
 from didactica.chat.errors import (
+    extra_fields_error,
     invalid_before_id,
     unknown_message,
     unknown_recipient,
@@ -60,7 +61,7 @@ async def send_message(
     allowed = set(list(SendMessageForm.model_fields.keys()) + ["files"])
     extra = [k for k in form if k not in allowed]
     if extra:
-        raise HTTPException(422, detail=f"Extra fields: {extra}")
+        raise extra_fields_error(extra)
 
     recipient = await db.scalar(
         select(UserDB).where(UserDB.login == recipient_login)

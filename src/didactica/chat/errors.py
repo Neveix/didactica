@@ -8,6 +8,7 @@ class ErrorCode(StrEnum):
     USER_NOT_FOUND = "ERR_USER_NOT_FOUND"
     INVALID_BEFORE_ID = "ERR_INVALID_BEFORE_ID"
     UNKNOWN_MESSAGE = "UNKNOWN_MESSAGE"
+    EXTRA_FIELDS = "EXTRA_FIELDS"
 
 
 def unknown_recipient() -> HTTPException:
@@ -46,5 +47,16 @@ def unknown_message() -> HTTPException:
         detail={
             "code": ErrorCode.UNKNOWN_MESSAGE,
             "message": "Unknown Message",
+        },
+    )
+
+
+def extra_fields_error(extra: list[str]) -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail={
+            "code": ErrorCode.EXTRA_FIELDS,
+            "message": f"Extra fields: {', '.join(extra)}",
+            "extra": extra,
         },
     )
