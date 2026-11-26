@@ -586,3 +586,36 @@ async def test_send_multipart_returns_201_for_valid_data(
     message = SendMessageResponse.model_validate(resp.json()).message
     assert message.sender_login == sender.login
     assert message.recipient_login == recipient.login
+
+
+async def test_send_multipart_with_file_returns_file_keys(
+    ac: AsyncClient,
+):
+    # Arrange
+    url = URL_SEND_MESSAGE
+    recipient_login = "recipient_login"
+    sender = await register_user(
+        ac,
+    )
+    await register_user(
+        ac,
+        login=recipient_login,
+    )
+    payload = SendMessageForm(
+        text="some text",
+        recipient_login=recipient_login,
+    )
+
+    # Act
+    resp = await ac.post(
+        url,
+        data=payload.model_dump(),
+        files={"files": ("photo.png", b"png-bytes", "image/png")},
+        headers={"Authorization": f"Bearer {sender.access_token}"},
+    )
+
+    # Assert
+    assert resp.status_code == 201, resp.content
+    message = SendMessageResponse.model_validate(resp.json()).message
+    assert len(message.file_keys) == 1
+    assert message.file_keys[0].startswith(f"uploads/{sender.id}/")

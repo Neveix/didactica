@@ -80,12 +80,15 @@ async def send_message(
     await db.commit()
     await db.refresh(msg)
 
+    file_keys = [f"uploads/{user.id}/" for file in files]
+
     msg = Message(
         id=msg.id,
         text=text,
         sender_login=user.login,
         recipient_login=recipient.login,
         created_at=msg.created_at,
+        file_keys=file_keys,
     )
 
     try:

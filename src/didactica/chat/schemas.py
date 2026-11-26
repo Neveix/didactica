@@ -18,6 +18,7 @@ class Message(BaseModel):
     sender_login: str
     recipient_login: str
     created_at: datetime
+    file_keys: list[str] = Field(default_factory=list)
 
 
 class SendMessageResponse(BaseModel):
