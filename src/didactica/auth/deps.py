@@ -164,6 +164,7 @@ def create_refresh_token(
 SettingsDep = Annotated[SettingsModel, Depends(get_settings)]
 
 
+@lru_cache
 def get_async_engine(
     settings: SettingsDep,
 ):
