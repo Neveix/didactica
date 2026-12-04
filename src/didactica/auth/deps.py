@@ -32,7 +32,7 @@ def _make_pwd_context(rounds: int) -> CryptContext:
     )
 
 
-def get_pwd_context(settings: Settings) -> CryptContext:
+def get_pwd_context(settings: SettingsDep) -> CryptContext:
     return _make_pwd_context(settings.bcrypt_rounds)
 
 
@@ -161,9 +161,11 @@ def create_refresh_token(
 
 # ---
 
+SettingsDep = Annotated[SettingsModel, Depends(get_settings)]
+
 
 def get_async_engine(
-    settings: Settings,
+    settings: SettingsDep,
 ):
     # Управляет пулом соединений
     engine = create_async_engine(
@@ -186,6 +188,7 @@ def get_session(
         expire_on_commit=False,
         class_=AsyncSession,
     )
+    print("created session local")
     return SessionLocal
 
 
@@ -199,11 +202,11 @@ async def get_db(
     session_local: SessionLocalDep,
 ) -> AsyncGenerator[AsyncSession]:
     async with session_local() as session:
+        print("created session")
         yield session
 
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
-Settings = Annotated[SettingsModel, Depends(get_settings)]
 
 # ---
 
@@ -212,7 +215,7 @@ security = HTTPBearer(auto_error=False)
 
 async def check_credentials(
     db: DbSession,
-    settings: Settings,
+    settings: SettingsDep,
     credentials: str | None,
 ) -> UserDB:
     if credentials is None:
@@ -234,7 +237,7 @@ async def get_current_user(
         HTTPAuthorizationCredentials | None, Depends(security)
     ],
     db: DbSession,
-    settings: Settings,
+    settings: SettingsDep,
 ) -> UserDB:
     if credentials is None:
         raise invalid_token_error()

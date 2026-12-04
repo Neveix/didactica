@@ -17,7 +17,12 @@ from fastapi import (
 from sqlalchemy import and_, or_, select, tuple_, update
 from sqlalchemy.orm import aliased
 
-from didactica.auth.deps import DbSession, Settings, UserDep, check_credentials
+from didactica.auth.deps import (
+    DbSession,
+    SettingsDep,
+    UserDep,
+    check_credentials,
+)
 from didactica.chat.deps import ConnectionManagerDep, UploadFileDep
 from didactica.chat.errors import (
     extra_fields_error,
@@ -52,7 +57,7 @@ async def send_message(
     db: DbSession,
     user: UserDep,
     cm: ConnectionManagerDep,
-    settings: Settings,
+    settings: SettingsDep,
     text: Annotated[str, Form(min_length=1)],
     recipient_login: Annotated[str, Form(min_length=1)],
     files: list[UploadFile] = DEFAULT_EMPTY_FILE_LIST,
@@ -216,7 +221,7 @@ async def websocket_endpoint(
     websocket: WebSocket,
     params: Annotated[WebsocketParams, Query()],
     db: DbSession,
-    settings: Settings,
+    settings: SettingsDep,
     cm: ConnectionManagerDep,
 ):
     try:
@@ -244,7 +249,7 @@ async def websocket_endpoint(
 async def upload_file(
     file: UploadFileDep,
     user: UserDep,
-    settings: Settings,
+    settings: SettingsDep,
 ):
     key = f"uploads/{user.id}/{uuid4()}_{file.filename}"
     s3 = get_s3_client()

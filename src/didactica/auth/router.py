@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from didactica.auth.deps import (
     DbSession,
     PwdContext,
-    Settings,
+    SettingsDep,
     UserDep,
     create_access_token,
     create_refresh_token,
@@ -39,7 +39,7 @@ router = APIRouter(prefix="/api")
 async def issue_refresh_token(
     db: AsyncSession,
     user: UserDB,
-    settings: Settings,
+    settings: SettingsDep,
 ) -> str:
     "Needs await db.commit() after use"
     jti = uuid4()
@@ -105,7 +105,7 @@ async def signup_tutor(
 async def create_signin_response(
     db: AsyncSession,
     user: UserDB,
-    settings: Settings,
+    settings: SettingsDep,
 ) -> SigninResponse:
     refresh_token = await issue_refresh_token(
         db=db,
@@ -131,7 +131,7 @@ async def signin_student(
     r: SigninRequest,
     db: DbSession,
     crypt_context: PwdContext,
-    settings: Settings,
+    settings: SettingsDep,
 ) -> SigninResponse:
     user = await authenticate(
         r,
@@ -151,7 +151,7 @@ async def signin_tutor(
     r: SigninRequest,
     db: DbSession,
     crypt_context: PwdContext,
-    settings: Settings,
+    settings: SettingsDep,
 ) -> SigninResponse:
     user = await authenticate(
         r,
@@ -182,7 +182,7 @@ async def check_token_student(
 async def refresh_token(
     r: RefreshTokenRequest,
     db: DbSession,
-    settings: Settings,
+    settings: SettingsDep,
 ) -> RefreshTokenResponse:
     decoded = decode_refresh_token(settings, r.refresh_token)
     if decoded is None:

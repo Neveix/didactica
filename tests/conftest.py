@@ -1,4 +1,3 @@
-import os
 from collections.abc import AsyncGenerator
 
 import asyncpg
@@ -15,7 +14,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from didactica.auth.deps import Settings, get_db
+from didactica.auth.deps import SettingsDep, get_db
 from didactica.config import SettingsModel, get_settings
 from didactica.main import app
 from didactica.models import Base
@@ -140,7 +139,7 @@ def aws_credentials():
 
 
 @pytest.fixture
-def s3_mock(aws_credentials, settings: Settings):
+def s3_mock(aws_credentials, settings: SettingsDep):
     with mock_aws():
         s3 = boto3.client("s3", region_name="us-east-1")
         s3.create_bucket(Bucket=settings.s3_bucket_name)

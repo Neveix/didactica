@@ -2,7 +2,7 @@ from typing import Any
 
 from httpx import AsyncClient
 
-from didactica.auth.deps import Settings
+from didactica.auth.deps import SettingsDep
 from didactica.chat.schemas import SendMessageForm, SendMessageResponse
 from tests.integration.common import URL_SEND_MESSAGE, register_user
 
@@ -26,7 +26,7 @@ async def test_upload_returns_201_with_valid_file(
 async def test_send_with_file_persists_in_s3(
     ac: AsyncClient,
     s3_mock,
-    settings: Settings,
+    settings: SettingsDep,
 ):
     # Arrange
     url = URL_SEND_MESSAGE
