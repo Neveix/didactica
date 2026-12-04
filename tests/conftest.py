@@ -18,9 +18,11 @@ from didactica.auth.deps import SettingsDep
 from didactica.config import SettingsModel, get_settings
 from didactica.main import app
 from didactica.models import Base
+from src.didactica.auth.deps import get_async_engine
 
 test_settings = SettingsModel(_env_file=".env.test")
 app.dependency_overrides[get_settings] = lambda: test_settings
+get_async_engine.cache_clear()
 
 
 @pytest.fixture
