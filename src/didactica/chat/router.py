@@ -107,7 +107,7 @@ async def send_message(
     for file in files:
         key = f"uploads/{user.id}/{msg.id}/{uuid4()}_{file.filename}"
         s3 = get_s3_client()
-        s3.upload_fileobj(file.file, settings.s3_bucket_name, key)
+        s3.upload_file(file.file, key)
         file_keys.append(key)
 
     msg = Message(
@@ -271,7 +271,7 @@ async def upload_file(
 ):
     key = f"uploads/{user.id}/{uuid4()}_{file.filename}"
     s3 = get_s3_client()
-    s3.upload_fileobj(file.file, settings.s3_bucket_name, key)
+    s3.upload_file(file.file, key)
     return {"key": key}
 
 

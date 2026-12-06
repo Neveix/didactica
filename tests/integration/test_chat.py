@@ -14,6 +14,7 @@ from didactica.chat.schemas import (
     SendMessageForm,
     SendMessageResponse,
 )
+from didactica.chat.storage import S3Wrapper
 from didactica.config import SettingsModel
 from didactica.models import MessageDB
 from tests.conftest import get_error_code
@@ -561,7 +562,7 @@ async def test_delete_preserves_other_dialog_messages(
 
 async def test_send_multipart_returns_201_for_valid_data(
     ac: AsyncClient,
-    s3_mock,
+    s3_mock: S3Wrapper,
 ):
     # Arrange
     url = URL_SEND_MESSAGE
@@ -595,7 +596,7 @@ async def test_send_multipart_returns_201_for_valid_data(
 
 async def test_send_multipart_returns_file_keys_with_file(
     ac: AsyncClient,
-    s3_mock,
+    s3_mock: S3Wrapper,
 ):
     # Arrange
     url = URL_SEND_MESSAGE
@@ -629,7 +630,7 @@ async def test_send_multipart_returns_file_keys_with_file(
 
 async def test_send_multipart_returns_422_with_big_file(
     ac: AsyncClient,
-    s3_mock,
+    s3_mock: S3Wrapper,
 ):
     # Arrange
     url = URL_SEND_MESSAGE
@@ -662,7 +663,7 @@ async def test_send_multipart_returns_422_with_big_file(
 
 async def test_send_multipart_not_saves_big_file(
     ac: AsyncClient,
-    s3_mock,
+    s3_mock: S3Wrapper,
     settings: SettingsModel,
 ):
     # Arrange
@@ -691,16 +692,13 @@ async def test_send_multipart_not_saves_big_file(
     )
 
     # Assert
-    list_objs_resp = s3_mock.list_objects_v2(
-        Bucket=settings.s3_bucket_name, Prefix=f"uploads/{sender.id}/"
-    )
-    assert list_objs_resp["KeyCount"] == 0
-    assert list_objs_resp.get("Contents", []) == []
+    list_objs_resp = s3_mock.list_objects(prefix=f"uploads/{sender.id}/")
+    assert list_objs_resp == []
 
 
 async def test_send_multipart_saves_file_in_s3(
     ac: AsyncClient,
-    s3_mock,
+    s3_mock: S3Wrapper,
     settings: SettingsModel,
 ):
     # Arrange
@@ -728,11 +726,8 @@ async def test_send_multipart_saves_file_in_s3(
 
     # Assert
     assert resp.status_code == 201
-    list_objs_resp = s3_mock.list_objects_v2(
-        Bucket=settings.s3_bucket_name, Prefix=f"uploads/{sender.id}/"
+    list_objs_resp = s3_mock.list_objects(
+        prefix=f"uploads/{sender.id}/",
     )
-    assert list_objs_resp["KeyCount"] == 1
-    cont: list[dict[str, str]] = list_objs_resp["Contents"]
-    key = cont[0]["Key"]
-    obj = s3_mock.head_object(Bucket=settings.s3_bucket_name, Key=key)
-    assert obj["ContentLength"] == 9
+    assert len(list_objs_resp) == 1
+    assert list_objs_resp[0].content_length == 9

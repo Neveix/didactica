@@ -1,15 +1,14 @@
-from typing import Any
-
 from httpx import AsyncClient
 
 from didactica.auth.deps import SettingsDep
 from didactica.chat.schemas import SendMessageForm, SendMessageResponse
+from didactica.chat.storage import S3Wrapper
 from tests.integration.common import URL_SEND_MESSAGE, register_user
 
 
 async def test_upload_returns_201_with_valid_file(
     ac: AsyncClient,
-    s3_mock,
+    s3_mock: S3Wrapper,
 ):
     user = await register_user(ac, login="uploader")
     files = {"file": ("test.txt", b"hello", "text/plain")}
@@ -25,7 +24,7 @@ async def test_upload_returns_201_with_valid_file(
 
 async def test_send_with_file_persists_in_s3(
     ac: AsyncClient,
-    s3_mock,
+    s3_mock: S3Wrapper,
     settings: SettingsDep,
 ):
     # Arrange
@@ -55,4 +54,4 @@ async def test_send_with_file_persists_in_s3(
     assert resp.status_code == 201, resp.content
     message = SendMessageResponse.model_validate(resp.json()).message
     key = message.file_keys[0]
-    s3_mock.head_object(Bucket=settings.s3_bucket_name, Key=key)
+    s3_mock.head(key=key)

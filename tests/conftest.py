@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from didactica.auth.deps import SettingsDep, get_db
+from didactica.chat.storage import S3Wrapper
 from didactica.config import SettingsModel, get_settings
 from didactica.main import app
 from didactica.models import Base
@@ -145,4 +146,4 @@ def s3_mock(aws_credentials, settings: SettingsDep):
     with mock_aws():
         s3 = boto3.client("s3", region_name="us-east-1")
         s3.create_bucket(Bucket=settings.s3_bucket_name)
-        yield s3
+        yield S3Wrapper(s3, settings.s3_bucket_name)
