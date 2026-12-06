@@ -26,7 +26,9 @@ from didactica.auth.deps import (
 from didactica.chat.deps import ConnectionManagerDep, UploadFileDep
 from didactica.chat.errors import (
     extra_fields_error,
+    file_too_large_error,
     invalid_before_id,
+    invalid_file_size,
     unknown_message,
     unknown_recipient,
     user_not_found,
@@ -49,6 +51,8 @@ router = APIRouter(prefix="/api")
 logger = logging.getLogger(__name__)
 
 DEFAULT_EMPTY_FILE_LIST = File(default=[])
+
+MAX_FILE_BYTES = 1024 * 1024 * 25
 
 
 @router.post("/messages", status_code=201, response_model=SendMessageResponse)
@@ -74,6 +78,20 @@ async def send_message(
     if recipient is None:
         raise unknown_recipient()
 
+    for file in files:
+        header_len = file.headers.get("content-length")
+        print(file.headers)
+        try:
+            if header_len is not None and int(header_len) > MAX_FILE_BYTES:
+                raise file_too_large_error()
+        except ValueError:
+            raise invalid_file_size()
+
+        size = file.file.seek(0, 2)
+        if size > MAX_FILE_BYTES:
+            raise file_too_large_error()
+        file.file.seek(0)
+
     now = datetime.now(UTC)
     msg = MessageDB(
         sender_id=user.id,
@@ -87,7 +105,7 @@ async def send_message(
 
     file_keys: list[str] = []
     for file in files:
-        key = f"uploads/{user.id}/{uuid4()}_{file.filename}"
+        key = f"uploads/{user.id}/{msg.id}/{uuid4()}_{file.filename}"
         s3 = get_s3_client()
         s3.upload_fileobj(file.file, settings.s3_bucket_name, key)
         file_keys.append(key)

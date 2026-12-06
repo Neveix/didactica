@@ -14,6 +14,7 @@ from didactica.chat.schemas import (
     SendMessageForm,
     SendMessageResponse,
 )
+from didactica.config import SettingsModel
 from didactica.models import MessageDB
 from tests.conftest import get_error_code
 from tests.integration.common import (
@@ -555,6 +556,9 @@ async def test_delete_preserves_other_dialog_messages(
     assert resp_msg.text == msg12.text
 
 
+# ---
+
+
 async def test_send_multipart_returns_201_for_valid_data(
     ac: AsyncClient,
     s3_mock,
@@ -589,7 +593,7 @@ async def test_send_multipart_returns_201_for_valid_data(
     assert message.recipient_login == recipient.login
 
 
-async def test_send_multipart_with_file_returns_file_keys(
+async def test_send_multipart_returns_file_keys_with_file(
     ac: AsyncClient,
     s3_mock,
 ):
@@ -621,3 +625,73 @@ async def test_send_multipart_with_file_returns_file_keys(
     message = SendMessageResponse.model_validate(resp.json()).message
     assert len(message.file_keys) == 1
     assert message.file_keys[0].startswith(f"uploads/{sender.id}/")
+
+
+async def test_send_multipart_returns_422_with_big_file(
+    ac: AsyncClient,
+    s3_mock,
+):
+    # Arrange
+    url = URL_SEND_MESSAGE
+    recipient_login = "recipient_login"
+    sender = await register_user(
+        ac,
+    )
+    await register_user(
+        ac,
+        login=recipient_login,
+    )
+    payload = SendMessageForm(
+        text="some text",
+        recipient_login=recipient_login,
+    )
+
+    ba = bytearray(0 for _ in range(1024 * 1024 * 30))
+
+    # Act
+    resp = await ac.post(
+        url,
+        data=payload.model_dump(),
+        files={"files": ("photo.png", bytes(ba), "image/png")},
+        headers={"Authorization": f"Bearer {sender.access_token}"},
+    )
+
+    # Assert
+    assert resp.status_code == 422, resp.content
+
+
+async def test_send_multipart_not_saves_big_file(
+    ac: AsyncClient,
+    s3_mock,
+    settings: SettingsModel,
+):
+    # Arrange
+    url = URL_SEND_MESSAGE
+    recipient_login = "recipient_login"
+    sender = await register_user(
+        ac,
+    )
+    await register_user(
+        ac,
+        login=recipient_login,
+    )
+    payload = SendMessageForm(
+        text="some text",
+        recipient_login=recipient_login,
+    )
+
+    ba = bytearray(0 for _ in range(1024 * 1024 * 30))
+
+    # Act
+    await ac.post(
+        url,
+        data=payload.model_dump(),
+        files={"files": ("photo.png", bytes(ba), "image/png")},
+        headers={"Authorization": f"Bearer {sender.access_token}"},
+    )
+
+    # Assert
+    list_objs_resp = s3_mock.list_objects_v2(
+        Bucket=settings.s3_bucket_name, Prefix=f"uploads/{sender.id}/"
+    )
+    assert list_objs_resp["KeyCount"] == 0
