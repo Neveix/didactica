@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from didactica.auth.deps import SettingsDep
+from didactica.auth.deps import SettingsDep, get_db
 from didactica.config import SettingsModel, get_settings
 from didactica.main import app
 from didactica.models import Base
@@ -73,6 +73,17 @@ async def test_session_local(
     return async_sessionmaker(
         test_engine, expire_on_commit=False, class_=AsyncSession
     )
+
+
+@pytest.fixture(autouse=True)
+def override_get_db(test_session_local: async_sessionmaker[AsyncSession]):
+    async def _override():
+        async with test_session_local() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = _override
+    yield
+    app.dependency_overrides.pop(get_db, None)
 
 
 @pytest_asyncio.fixture(scope="session", autouse=True, loop_scope="session")
