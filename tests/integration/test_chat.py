@@ -646,13 +646,13 @@ async def test_send_multipart_returns_422_with_big_file(
         recipient_login=recipient_login,
     )
 
-    ba = bytearray(0 for _ in range(1024 * 1024 * 30))
+    b = bytes(30 * 1024 * 1024)
 
     # Act
     resp = await ac.post(
         url,
         data=payload.model_dump(),
-        files={"files": ("photo.png", bytes(ba), "image/png")},
+        files={"files": ("photo.png", b, "image/png")},
         headers={"Authorization": f"Bearer {sender.access_token}"},
     )
 
@@ -680,13 +680,13 @@ async def test_send_multipart_not_saves_big_file(
         recipient_login=recipient_login,
     )
 
-    ba = bytearray(0 for _ in range(1024 * 1024 * 30))
+    b = bytes(30 * 1024 * 1024)
 
     # Act
     await ac.post(
         url,
         data=payload.model_dump(),
-        files={"files": ("photo.png", bytes(ba), "image/png")},
+        files={"files": ("photo.png", b, "image/png")},
         headers={"Authorization": f"Bearer {sender.access_token}"},
     )
 
@@ -695,3 +695,44 @@ async def test_send_multipart_not_saves_big_file(
         Bucket=settings.s3_bucket_name, Prefix=f"uploads/{sender.id}/"
     )
     assert list_objs_resp["KeyCount"] == 0
+    assert list_objs_resp.get("Contents", []) == []
+
+
+async def test_send_multipart_saves_file_in_s3(
+    ac: AsyncClient,
+    s3_mock,
+    settings: SettingsModel,
+):
+    # Arrange
+    url = URL_SEND_MESSAGE
+    recipient_login = "recipient_login"
+    sender = await register_user(
+        ac,
+    )
+    await register_user(
+        ac,
+        login=recipient_login,
+    )
+    payload = SendMessageForm(
+        text="some text",
+        recipient_login=recipient_login,
+    )
+
+    # Act
+    resp = await ac.post(
+        url,
+        data=payload.model_dump(),
+        files={"files": ("photo.png", b"png-bytes", "image/png")},
+        headers={"Authorization": f"Bearer {sender.access_token}"},
+    )
+
+    # Assert
+    assert resp.status_code == 201
+    list_objs_resp = s3_mock.list_objects_v2(
+        Bucket=settings.s3_bucket_name, Prefix=f"uploads/{sender.id}/"
+    )
+    assert list_objs_resp["KeyCount"] == 1
+    cont: list[dict[str, str]] = list_objs_resp["Contents"]
+    key = cont[0]["Key"]
+    obj = s3_mock.head_object(Bucket=settings.s3_bucket_name, Key=key)
+    assert obj["ContentLength"] == 9
