@@ -61,7 +61,7 @@ class S3Wrapper:
         self.s3.delete_object(Bucket=self.bucket, Key=key)
 
 
-def get_s3_client() -> S3Wrapper:
+def get_s3w() -> S3Wrapper:
     settings = get_settings()
     kwargs = {}
     if settings.s3_endpoint_url:

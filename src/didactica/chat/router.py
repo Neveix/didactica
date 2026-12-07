@@ -3,7 +3,6 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from boto3.exceptions import S3UploadFailedError
 from fastapi import (
     APIRouter,
     File,
@@ -45,7 +44,7 @@ from didactica.chat.schemas import (
 )
 from didactica.chat.storage import (
     ensure_files_sizes,
-    get_s3_client,
+    get_s3w,
     upload_files,
 )
 from didactica.models import MessageDB, UserDB
@@ -82,35 +81,36 @@ async def send_message(
     ensure_files_sizes(files)
 
     now = datetime.now(UTC)
-    msg = MessageDB(
+    msg_db = MessageDB(
         sender_id=user.id,
         recipient_id=recipient.id,
         text=text,
         created_at=now,
     )
-    db.add(msg)
+    db.add(msg_db)
     await db.commit()
-    await db.refresh(msg)
+    await db.refresh(msg_db)
 
     try:
         file_keys = upload_files(
-            get_s3_client(),
+            get_s3w(),
             files,
             str(user.id),
-            str(msg.id),
+            str(msg_db.id),
         )
 
-    except S3UploadFailedError:
-        await db.delete(msg)
+    except Exception:
+        logger.exception("send_message caught uploading error")
+        await db.delete(msg_db)
         await db.commit()
         raise upload_file_error()
 
     msg = Message(
-        id=msg.id,
+        id=msg_db.id,
         text=text,
         sender_login=user.login,
         recipient_login=recipient.login,
-        created_at=msg.created_at,
+        created_at=msg_db.created_at,
         file_keys=file_keys,
     )
 
@@ -265,7 +265,7 @@ async def upload_file(
     settings: SettingsDep,
 ):
     key = f"uploads/{user.id}/{uuid4()}_{file.filename}"
-    s3 = get_s3_client()
+    s3 = get_s3w()
     s3.upload_file(file.file, key)
     return {"key": key}
 
