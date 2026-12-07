@@ -103,11 +103,11 @@ def upload_files(
             s3w.upload_file(file.file, key)
 
         except S3UploadFailedError:
-            for key in file_keys:
+            for k in file_keys:
                 try:
-                    s3w.delete(key)
+                    s3w.delete(k)
                 except ClientError:
-                    logger.exception(f"Failed to delete file from S3, {key}")
+                    logger.exception("Failed to delete file from S3, %s", k)
             raise
 
         file_keys.append(key)
