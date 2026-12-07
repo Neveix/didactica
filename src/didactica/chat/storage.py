@@ -1,7 +1,7 @@
 import logging
 from dataclasses import dataclass
 from typing import Any, BinaryIO
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import boto3
 from boto3.exceptions import S3UploadFailedError
@@ -94,7 +94,7 @@ def ensure_files_sizes(files: list[UploadFile]):
 
 
 def upload_files(
-    s3w: S3Wrapper, files: list[UploadFile], user_id: str, msg_id: str
+    s3w: S3Wrapper, files: list[UploadFile], user_id: UUID, msg_id: UUID
 ) -> list[str]:
     file_keys: list[str] = []
     for file in files:

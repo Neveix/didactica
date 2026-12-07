@@ -95,8 +95,8 @@ async def send_message(
         file_keys = upload_files(
             get_s3w(),
             files,
-            str(user.id),
-            str(msg_db.id),
+            user.id,
+            msg_db.id,
         )
 
     except Exception:
