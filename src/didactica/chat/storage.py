@@ -1,10 +1,18 @@
+import logging
 from dataclasses import dataclass
 from typing import Any, BinaryIO
+from uuid import uuid4
 
 import boto3
+from boto3.exceptions import S3UploadFailedError
 from botocore.exceptions import ClientError
+from fastapi import UploadFile
 
+from didactica.chat.errors import file_too_large_error, invalid_file_size
 from didactica.config import get_settings
+
+logger = logging.getLogger(__name__)
+MAX_FILE_BYTES = 1024 * 1024 * 25
 
 
 @dataclass
@@ -19,6 +27,7 @@ class S3Wrapper:
         self.bucket = bucket
 
     def head(self, key: str) -> S3ObjectInfo | None:
+        "Bypasses any exception, except for 404 or NoSuckKey"
         try:
             resp = self.s3.head_object(Bucket=self.bucket, Key=key)
 
@@ -33,6 +42,7 @@ class S3Wrapper:
         )
 
     def list_objects(self, prefix: str) -> list[S3ObjectInfo]:
+        "Bypasses any exception"
         objs = self.s3.list_objects_v2(Bucket=self.bucket, Prefix=prefix)
         return [
             S3ObjectInfo(
@@ -43,9 +53,11 @@ class S3Wrapper:
         ]
 
     def upload_file(self, file: BinaryIO, key: str) -> None:
+        "Bypasses any exception"
         self.s3.upload_fileobj(file, Bucket=self.bucket, Key=key)
 
     def delete(self, key: str) -> None:
+        "Bypasses any exception"
         self.s3.delete_object(Bucket=self.bucket, Key=key)
 
 
@@ -63,3 +75,41 @@ def get_s3_client() -> S3Wrapper:
         **kwargs,
     )
     return S3Wrapper(client, settings.s3_bucket_name)
+
+
+def ensure_files_sizes(files: list[UploadFile]):
+    for file in files:
+        header_len = file.headers.get("content-length")
+        try:
+            if header_len is not None and int(header_len) > MAX_FILE_BYTES:
+                raise file_too_large_error()
+
+        except ValueError:
+            raise invalid_file_size()
+
+        size = file.file.seek(0, 2)
+        if size > MAX_FILE_BYTES:
+            raise file_too_large_error()
+        file.file.seek(0)
+
+
+def upload_files(
+    s3w: S3Wrapper, files: list[UploadFile], user_id: str, msg_id: str
+) -> list[str]:
+    file_keys: list[str] = []
+    for file in files:
+        key = f"uploads/{user_id}/{msg_id}/{uuid4()}_{file.filename}"
+        try:
+            s3w.upload_file(file.file, key)
+
+        except S3UploadFailedError:
+            for key in file_keys:
+                try:
+                    s3w.delete(key)
+                except ClientError:
+                    logger.exception(f"Failed to delete file from S3, {key}")
+            raise
+
+        file_keys.append(key)
+
+    return file_keys

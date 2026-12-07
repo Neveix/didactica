@@ -731,3 +731,6 @@ async def test_send_multipart_saves_file_in_s3(
     )
     assert len(list_objs_resp) == 1
     assert list_objs_resp[0].content_length == 9
+
+
+# async def test_upload_returns_error_code_on

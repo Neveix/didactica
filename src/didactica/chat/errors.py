@@ -11,6 +11,7 @@ class ErrorCode(StrEnum):
     FILE_TOO_LARGE = "FILE_TOO_LARGE"
     EXTRA_FIELDS = "EXTRA_FIELDS"
     INVALID_FILE_SIZE = "INVALID_FILE_SIZE"
+    UPLOAD_FILE_ERROR = "UPLOAD_FILE_ERROR"
 
 
 def unknown_recipient() -> HTTPException:
@@ -80,5 +81,15 @@ def invalid_file_size() -> HTTPException:
         detail={
             "code": ErrorCode.INVALID_FILE_SIZE,
             "message": "Invalid file size",
+        },
+    )
+
+
+def upload_file_error() -> HTTPException:
+    return HTTPException(
+        status_code=500,
+        detail={
+            "code": ErrorCode.UPLOAD_FILE_ERROR,
+            "message": "Upload file error",
         },
     )

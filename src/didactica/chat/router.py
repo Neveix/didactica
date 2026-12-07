@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID, uuid4
 
+from boto3.exceptions import S3UploadFailedError
 from fastapi import (
     APIRouter,
     File,
@@ -26,11 +27,10 @@ from didactica.auth.deps import (
 from didactica.chat.deps import ConnectionManagerDep, UploadFileDep
 from didactica.chat.errors import (
     extra_fields_error,
-    file_too_large_error,
     invalid_before_id,
-    invalid_file_size,
     unknown_message,
     unknown_recipient,
+    upload_file_error,
     user_not_found,
 )
 from didactica.chat.schemas import (
@@ -43,7 +43,11 @@ from didactica.chat.schemas import (
     WebsocketMessage,
     WebsocketParams,
 )
-from didactica.chat.storage import get_s3_client
+from didactica.chat.storage import (
+    ensure_files_sizes,
+    get_s3_client,
+    upload_files,
+)
 from didactica.models import MessageDB, UserDB
 
 router = APIRouter(prefix="/api")
@@ -52,8 +56,6 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_EMPTY_FILE_LIST = File(default=[])
 
-MAX_FILE_BYTES = 1024 * 1024 * 25
-
 
 @router.post("/messages", status_code=201, response_model=SendMessageResponse)
 async def send_message(
@@ -61,7 +63,6 @@ async def send_message(
     db: DbSession,
     user: UserDep,
     cm: ConnectionManagerDep,
-    settings: SettingsDep,
     text: Annotated[str, Form(min_length=1)],
     recipient_login: Annotated[str, Form(min_length=1)],
     files: list[UploadFile] = DEFAULT_EMPTY_FILE_LIST,
@@ -78,19 +79,7 @@ async def send_message(
     if recipient is None:
         raise unknown_recipient()
 
-    for file in files:
-        header_len = file.headers.get("content-length")
-        print(file.headers)
-        try:
-            if header_len is not None and int(header_len) > MAX_FILE_BYTES:
-                raise file_too_large_error()
-        except ValueError:
-            raise invalid_file_size()
-
-        size = file.file.seek(0, 2)
-        if size > MAX_FILE_BYTES:
-            raise file_too_large_error()
-        file.file.seek(0)
+    ensure_files_sizes(files)
 
     now = datetime.now(UTC)
     msg = MessageDB(
@@ -103,12 +92,18 @@ async def send_message(
     await db.commit()
     await db.refresh(msg)
 
-    file_keys: list[str] = []
-    for file in files:
-        key = f"uploads/{user.id}/{msg.id}/{uuid4()}_{file.filename}"
-        s3 = get_s3_client()
-        s3.upload_file(file.file, key)
-        file_keys.append(key)
+    try:
+        file_keys = upload_files(
+            get_s3_client(),
+            files,
+            str(user.id),
+            str(msg.id),
+        )
+
+    except S3UploadFailedError:
+        await db.delete(msg)
+        await db.commit()
+        raise upload_file_error()
 
     msg = Message(
         id=msg.id,
