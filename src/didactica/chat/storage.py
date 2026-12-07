@@ -43,7 +43,7 @@ class S3Wrapper:
         ]
 
     def upload_file(self, file: BinaryIO, key: str) -> None:
-        self.s3.upload_fileobj(file, self.bucket, key)
+        self.s3.upload_fileobj(file, Bucket=self.bucket, Key=key)
 
     def delete(self, key: str) -> None:
         self.s3.delete_object(Bucket=self.bucket, Key=key)
