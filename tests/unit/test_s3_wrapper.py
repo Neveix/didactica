@@ -1,8 +1,8 @@
 import io
-from typing import BinaryIO
 from unittest.mock import Mock
 
 import pytest
+from boto3.exceptions import S3UploadFailedError
 from botocore.exceptions import ClientError
 
 from didactica.chat.storage import S3Wrapper
@@ -70,12 +70,8 @@ def test_head_reraises_on_403():
     s3w = get_s3w(s3)
 
     # Act
-    with pytest.raises(ClientError):
-        obj_info = s3w.head("key1")
-
-        # Assert
-        assert obj_info is None
-        s3.head_object.assert_called_once_with(Bucket=BUCKET, Key="key1")
+    with pytest.raises(ClientError, match="AccessDenied"):
+        s3w.head("key1")
 
 
 def test_head_reraises_on_500():
@@ -87,12 +83,8 @@ def test_head_reraises_on_500():
     s3w = get_s3w(s3)
 
     # Act
-    with pytest.raises(ClientError):
-        obj_info = s3w.head("key1")
-
-        # Assert
-        assert obj_info is None
-        s3.head_object.assert_called_once_with(Bucket=BUCKET, Key="key1")
+    with pytest.raises(ClientError, match="InternalError"):
+        s3w.head("key1")
 
 
 def test_list_objects_returns_empty_list_when_bucket_empty():
@@ -133,7 +125,6 @@ def test_list_objects_returns_object_infos():
 def test_upload_passes_bucket_and_key_to_client():
     # Arrange
     s3 = Mock()
-    s3.upload_fileobj = Mock()
     s3w = get_s3w(s3)
     file = io.BytesIO(b"test")
 
@@ -142,3 +133,15 @@ def test_upload_passes_bucket_and_key_to_client():
 
     # Assert
     s3.upload_fileobj.assert_called_once_with(file, Bucket=BUCKET, Key="key1")
+
+
+def test_upload_reraises_s3_upload_failed_error():
+    # Arrange
+    s3 = Mock()
+    s3.upload_fileobj.side_effect = S3UploadFailedError("failed_message")
+    s3w = get_s3w(s3)
+    file = io.BytesIO(b"test")
+
+    # Act
+    with pytest.raises(S3UploadFailedError, match="failed_message"):
+        s3w.upload_file(file, "key1")
