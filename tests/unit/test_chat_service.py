@@ -106,5 +106,5 @@ async def test_create_message_fails_and_nothing_saved():
 
     s3w.delete.assert_called_once()
     call_args = s3w.delete.call_args
-    assert call_args.args[0].startswith(f"uploads/{sender.id}")
+    assert call_args.args[0].startswith(f"uploads/{sender.id}/")
     assert call_args.args[0].endswith("file1.png")
