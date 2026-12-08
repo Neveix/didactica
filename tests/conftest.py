@@ -143,6 +143,7 @@ def aws_credentials():
 
 @pytest.fixture
 def s3_mock(aws_credentials, settings: SettingsDep):
+    _ = aws_credentials
     with mock_aws():
         s3 = boto3.client("s3", region_name="us-east-1")
         s3.create_bucket(Bucket=settings.s3_bucket_name)
