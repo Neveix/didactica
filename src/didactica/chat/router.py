@@ -26,7 +26,9 @@ from didactica.auth.deps import (
 from didactica.chat.deps import ConnectionManagerDep, UploadFileDep
 from didactica.chat.errors import (
     extra_fields_error,
+    file_too_large_error,
     invalid_before_id,
+    invalid_file_size,
     unknown_message,
     unknown_recipient,
     upload_file_error,
@@ -42,10 +44,11 @@ from didactica.chat.schemas import (
     WebsocketMessage,
     WebsocketParams,
 )
+from didactica.chat.service import UploadFileError, create_message
 from didactica.chat.storage import (
-    ensure_files_sizes,
+    FilesizeIsInvalid,
+    FileTooLarge,
     get_s3w,
-    upload_files,
 )
 from didactica.models import MessageDB, UserDB
 
@@ -78,41 +81,17 @@ async def send_message(
     if recipient is None:
         raise unknown_recipient()
 
-    ensure_files_sizes(files)
-
-    now = datetime.now(UTC)
-    msg_db = MessageDB(
-        sender_id=user.id,
-        recipient_id=recipient.id,
-        text=text,
-        created_at=now,
-    )
-    db.add(msg_db)
-    await db.commit()
-    await db.refresh(msg_db)
-
     try:
-        file_keys = upload_files(
-            get_s3w(),
-            files,
-            user.id,
-            msg_db.id,
-        )
+        msg = await create_message(db, get_s3w(), text, user, recipient, files)
 
-    except Exception:
-        logger.exception("send_message caught uploading error")
-        await db.delete(msg_db)
-        await db.commit()
+    except UploadFileError:
         raise upload_file_error()
 
-    msg = Message(
-        id=msg_db.id,
-        text=text,
-        sender_login=user.login,
-        recipient_login=recipient.login,
-        created_at=msg_db.created_at,
-        file_keys=file_keys,
-    )
+    except FileTooLarge:
+        raise file_too_large_error()
+
+    except FilesizeIsInvalid:
+        raise invalid_file_size()
 
     try:
         await cm.send_to_user(

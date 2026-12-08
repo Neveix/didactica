@@ -8,7 +8,6 @@ from boto3.exceptions import S3UploadFailedError
 from botocore.exceptions import ClientError
 from fastapi import UploadFile
 
-from didactica.chat.errors import file_too_large_error, invalid_file_size
 from didactica.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -77,19 +76,31 @@ def get_s3w() -> S3Wrapper:
     return S3Wrapper(client, settings.s3_bucket_name)
 
 
+class FilesizeError(Exception):
+    pass
+
+
+class FileTooLarge(FilesizeError):
+    pass
+
+
+class FilesizeIsInvalid(FilesizeError):
+    pass
+
+
 def ensure_files_sizes(files: list[UploadFile]):
     for file in files:
         header_len = file.headers.get("content-length")
         try:
             if header_len is not None and int(header_len) > MAX_FILE_BYTES:
-                raise file_too_large_error()
+                raise FileTooLarge()
 
         except ValueError:
-            raise invalid_file_size()
+            raise FilesizeIsInvalid()
 
         size = file.file.seek(0, 2)
         if size > MAX_FILE_BYTES:
-            raise file_too_large_error()
+            raise FileTooLarge()
         file.file.seek(0)
 
 
