@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, BinaryIO
 from uuid import UUID, uuid4
 
@@ -59,6 +60,7 @@ class S3Wrapper:
         self.s3.delete_object(Bucket=self.bucket, Key=key)
 
 
+@lru_cache
 def get_s3w() -> S3Wrapper:
     settings = get_settings()
     kwargs = {}
