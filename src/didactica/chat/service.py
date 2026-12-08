@@ -62,8 +62,11 @@ async def create_message(
 
     except Exception as e:
         logger.exception("send_message caught uploading error")
-        await db.delete(msg_db)
-        await db.commit()
+        try:
+            await db.delete(msg_db)
+            await db.commit()
+        except Exception:
+            logger.exception("failed to rollback message %s", msg_db.id)
         raise UploadFileError() from e
 
     return Message(
