@@ -4,7 +4,6 @@ from typing import Any, BinaryIO
 from uuid import UUID, uuid4
 
 import boto3
-from boto3.exceptions import S3UploadFailedError
 from botocore.exceptions import ClientError
 from fastapi import UploadFile
 
@@ -113,7 +112,8 @@ def upload_files(
         try:
             s3w.upload_file(file.file, key)
 
-        except S3UploadFailedError:
+        except Exception:
+            logger.exception("Failed to upload file to S3, %s", key)
             for k in file_keys:
                 try:
                     s3w.delete(k)
