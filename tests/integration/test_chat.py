@@ -1,10 +1,14 @@
 from datetime import UTC, datetime
+from unittest.mock import Mock
 from uuid import uuid4
 
+from boto3.exceptions import S3UploadFailedError
 from httpx import AsyncClient
+from pytest import MonkeyPatch
 from sqlalchemy import select
 
-from didactica.auth.deps import DbSession
+from didactica.auth.deps import DbSession, SettingsDep
+from didactica.chat import storage
 from didactica.chat.errors import ErrorCode
 from didactica.chat.schemas import (
     DeleteMessageResponse,
@@ -733,4 +737,82 @@ async def test_send_multipart_saves_file_in_s3(
     assert list_objs_resp[0].content_length == 9
 
 
-# async def test_upload_returns_error_code_on
+async def test_send_with_file_persists_in_s3(
+    ac: AsyncClient,
+    s3_mock: S3Wrapper,
+    settings: SettingsDep,
+):
+    # Arrange
+    url = URL_SEND_MESSAGE
+    recipient_login = "recipient_login"
+    sender = await register_user(
+        ac,
+    )
+    await register_user(
+        ac,
+        login=recipient_login,
+    )
+    payload = SendMessageForm(
+        text="some text",
+        recipient_login=recipient_login,
+    )
+
+    # Act
+    resp = await ac.post(
+        url,
+        data=payload.model_dump(),
+        files={"files": ("photo.png", b"png-bytes", "image/png")},
+        headers={"Authorization": f"Bearer {sender.access_token}"},
+    )
+
+    # Assert
+    assert resp.status_code == 201, resp.content
+    message = SendMessageResponse.model_validate(resp.json()).message
+    key = message.file_keys[0]
+    s3_mock.head(key=key)
+
+
+async def test_upload_returns_error_code_on_error_in_second_file(
+    monkeypatch: MonkeyPatch,
+    ac: AsyncClient,
+    s3_mock: S3Wrapper,
+):
+    # Arrange
+    monkeypatch.setattr(
+        storage.S3Wrapper,
+        "upload_file",
+        Mock(side_effect=[None, S3UploadFailedError("x")]),
+    )
+    url = URL_SEND_MESSAGE
+    recipient_login = "recipient_login"
+    sender = await register_user(ac)
+    await register_user(ac, login=recipient_login)
+    payload = SendMessageForm(
+        text="some text", recipient_login=recipient_login
+    )
+
+    # Act
+    resp = await ac.post(
+        url,
+        data=payload.model_dump(),
+        files=[
+            ("files", ("photo1.png", b"png-bytes", "image/png")),
+            ("files", ("photo2.png", b"png-bytes", "image/png")),
+        ],
+        headers={"Authorization": f"Bearer {sender.access_token}"},
+    )
+
+    # Assert
+    assert resp.status_code == 500
+    assert ErrorCode.UPLOAD_FILE_ERROR in resp.content.decode()
+    list_objs_resp = s3_mock.list_objects(
+        prefix=f"uploads/{sender.id}/",
+    )
+    assert list_objs_resp == []
+    get_resp = await ac.get(
+        URL_GET_MESSAGES + recipient_login,
+        params=GetMessagesParams().model_dump(exclude_none=True),
+        headers={"Authorization": f"Bearer {sender.access_token}"},
+    )
+    assert get_resp.status_code == 200
+    assert GetMessagesResponse.model_validate(get_resp.json()).messages == []

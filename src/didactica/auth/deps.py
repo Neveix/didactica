@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -21,6 +22,8 @@ from didactica.config import SettingsModel, get_settings
 from didactica.models import UserDB, UserRole
 
 # ---
+
+logger = logging.getLogger(__name__)
 
 
 @lru_cache
@@ -174,6 +177,7 @@ def get_async_engine(
         echo=False,
         pool_pre_ping=True,
     )
+    print("engine created")
     return engine
 
 

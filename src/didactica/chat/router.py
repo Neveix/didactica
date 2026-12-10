@@ -1,7 +1,7 @@
 import logging
 from datetime import UTC, datetime
 from typing import Annotated
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from fastapi import (
     APIRouter,
@@ -23,7 +23,7 @@ from didactica.auth.deps import (
     UserDep,
     check_credentials,
 )
-from didactica.chat.deps import ConnectionManagerDep, UploadFileDep
+from didactica.chat.deps import ConnectionManagerDep
 from didactica.chat.errors import (
     extra_fields_error,
     file_too_large_error,
@@ -70,6 +70,8 @@ async def send_message(
     files: list[UploadFile] = DEFAULT_EMPTY_FILE_LIST,
 ) -> SendMessageResponse:
     form = await request.form()
+    print(files)
+    print(form)
     allowed = set(list(SendMessageForm.model_fields.keys()) + ["files"])
     extra = [k for k in form if k not in allowed]
     if extra:
@@ -235,18 +237,6 @@ async def websocket_endpoint(
 
     finally:
         cm.disconnect(user.id, websocket)
-
-
-@router.post("/upload", status_code=201)
-async def upload_file(
-    file: UploadFileDep,
-    user: UserDep,
-    settings: SettingsDep,
-):
-    key = f"uploads/{user.id}/{uuid4()}_{file.filename}"
-    s3 = get_s3w()
-    s3.upload_file(file.file, key)
-    return {"key": key}
 
 
 # ---
