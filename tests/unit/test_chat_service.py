@@ -52,6 +52,9 @@ async def test_create_message_succeeds_with_2_files():
 
     # Assert
     assert msg.text == "test"
+    assert len(msg.file_keys) == 2
+    for fk in msg.file_keys:
+        assert fk.startswith(f"uploads/{sender.id}/")
     db.add.assert_called_once()
     db.commit.assert_awaited_once()
     db.refresh.assert_awaited_once()
